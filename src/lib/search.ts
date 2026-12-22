@@ -1,0 +1,245 @@
+import { PRODUCTS, catalogueTokens } from "./catalogue";
+import { availabilityOrder } from "./locations";
+import type { Product, StockLocation } from "./types";
+
+export type Filters = {
+  brand: string[];
+  category: string[];
+  availability: string[];
+  color: string[];
+  size: string[];
+};
+
+export type Facet = { value: string; count: number };
+
+export type SearchHit = Product & { score: number };
+
+const SYNONYMS: Record<string, string[]> = {
+  headlight: ["headlamp", "lamp", "beam"],
+  headlamp: ["headlight", "lamp"],
+  headlght: ["headlight", "headlamp"],
+  bulb: ["lamp", "halogen", "led"],
+  wiper: ["blade", "windscreen"],
+  windscreen: ["wiper"],
+  mat: ["carpet", "floor"],
+  mats: ["mat", "carpet"],
+  oil: ["lubricant", "helix"],
+  helix: ["oil"],
+  brake: ["pad", "sensor"],
+  mirror: ["glass"],
+  bumper: ["corner"],
+  indicator: ["flasher", "lamp"],
+  fog: ["foglamp", "lamp"],
+  foglamp: ["fog"],
+  alternator: ["alternater"],
+  starter: ["motor"],
+  coolant: ["antifreeze"],
+  antifreeze: ["coolant"],
+  screenwash: ["washer", "wash"],
+  seat: ["cover"],
+  roof: ["bar", "rack"],
+  tow: ["towball", "towbar"],
+  towbar: ["towball"],
+};
+
+function compact(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+function words(value: string) {
+  return value.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 1);
+}
+
+function levenshtein(a: string, b: string) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let previous = i - 1;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const current = row[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + cost);
+      previous = current;
+    }
+  }
+  return row[b.length];
+}
+
+function expand(token: string) {
+  return [token, ...(SYNONYMS[token] ?? [])];
+}
+
+function fuzzyLimit(token: string) {
+  if (token.length >= 8) return 2;
+  if (token.length >= 5) return 1;
+  return 0;
+}
+
+type Score = { exact: number; relaxed: number };
+
+function scoreProduct(product: Product, query: string): Score {
+  const queryTokens = words(query);
+  const queryCompact = compact(query);
+  const titleTokens = words(product.title);
+  const haystack = words([product.title, product.brand, product.category, product.color, product.size, product.description, product.sku, ...product.oeNumbers].join(" "));
+  const partNumbers = [product.sku, ...product.oeNumbers].map(compact);
+  let exact = 0;
+  let relaxed = 0;
+
+  if (queryCompact.length >= 2 && partNumbers.some((part) => part.includes(queryCompact))) {
+    exact += queryCompact.length >= 4 ? 140 : 80;
+  }
+
+  for (const token of queryTokens) {
+    const forms = expand(token);
+    if (compact(product.sku).includes(token) || product.oeNumbers.some((oe) => compact(oe).includes(token))) {
+      exact += 50;
+    }
+    if (product.brand.toLowerCase() === token) exact += 40;
+    if (titleTokens.includes(token)) exact += 34;
+    else if (haystack.includes(token)) exact += 16;
+    if (product.category.toLowerCase().includes(token)) exact += 18;
+
+    for (const form of forms.slice(1)) {
+      if (titleTokens.includes(form) || haystack.includes(form) || product.brand.toLowerCase() === form) {
+        relaxed += 22;
+      }
+    }
+
+    const limit = fuzzyLimit(token);
+    if (limit > 0) {
+      const near = haystack.some((word) => word !== token && Math.abs(word.length - token.length) <= limit && levenshtein(word, token) <= limit);
+      if (near) relaxed += 14;
+    }
+  }
+
+  relaxed += exact;
+  return { exact, relaxed };
+}
+
+function hasStock(product: Product, location: string) {
+  return (product.stock[location as StockLocation] ?? 0) > 0;
+}
+
+function passes(product: Product, filters: Filters, except?: keyof Filters) {
+  if (except !== "brand" && filters.brand.length && !filters.brand.includes(product.brand)) return false;
+  if (except !== "category" && filters.category.length && !filters.category.includes(product.category)) return false;
+  if (except !== "color" && filters.color.length && !filters.color.includes(product.color)) return false;
+  if (except !== "size" && filters.size.length && !filters.size.includes(product.size)) return false;
+  if (except !== "availability" && filters.availability.length && !filters.availability.some((location) => hasStock(product, location))) {
+    return false;
+  }
+  return true;
+}
+
+function facetValues(products: Product[], pick: (product: Product) => string, selected: string[]) {
+  const counts = new Map<string, number>();
+  for (const product of products) {
+    const value = pick(product);
+    if (!value) continue;
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  for (const value of selected) {
+    if (value && !counts.has(value)) counts.set(value, 0);
+  }
+  return [...counts.entries()]
+    .map(([value, count]) => ({ value, count }))
+    .filter((facet) => facet.count > 0 || selected.includes(facet.value))
+    .sort((a, b) => a.value.localeCompare(b.value));
+}
+
+export function searchCatalogue(query: string, filters: Filters, branch: string, sort: string) {
+  const trimmed = query.trim();
+  const browsing = !trimmed;
+  const scored = PRODUCTS.map((product) => ({ product, score: browsing ? { exact: 1, relaxed: 1 } : scoreProduct(product, trimmed) }));
+  const anyExact = scored.some((item) => item.score.exact > 0);
+  const relaxed = !browsing && !anyExact && scored.some((item) => item.score.relaxed > 0);
+  const hits: SearchHit[] = scored
+    .filter((item) => (anyExact || browsing ? item.score.exact : item.score.relaxed) > 0)
+    .map((item) => ({ ...item.product, score: anyExact || browsing ? item.score.exact : item.score.relaxed }));
+
+  const filtered = hits.filter((product) => passes(product, filters));
+  const sorted = [...filtered].sort((a, b) => compareHits(a, b, sort));
+
+  const pool = (except: keyof Filters) => hits.filter((product) => passes(product, filters, except));
+  const availability = availabilityOrder(branch).map((location) => ({
+    value: location,
+    count: pool("availability").filter((product) => hasStock(product, location)).length,
+  }));
+
+  return {
+    query: trimmed,
+    relaxed,
+    total: sorted.length,
+    unfilteredTotal: hits.length,
+    hits: sorted,
+    facets: {
+      brand: facetValues(pool("brand"), (product) => product.brand, filters.brand),
+      category: facetValues(pool("category"), (product) => product.category, filters.category),
+      color: facetValues(pool("color"), (product) => product.color, filters.color),
+      size: facetValues(pool("size"), (product) => product.size, filters.size),
+      availability,
+    },
+  };
+}
+
+function compareHits(a: SearchHit, b: SearchHit, sort: string) {
+  if (sort === "name") return a.title.localeCompare(b.title) || a.sku.localeCompare(b.sku);
+  if (sort === "sku") return a.sku.localeCompare(b.sku);
+  if (sort === "stock") {
+    const stockA = Object.values(a.stock).reduce((sum, qty) => sum + qty, 0);
+    const stockB = Object.values(b.stock).reduce((sum, qty) => sum + qty, 0);
+    return stockB - stockA || a.title.localeCompare(b.title);
+  }
+  return b.score - a.score || a.title.localeCompare(b.title);
+}
+
+let dictionary: string[] | null = null;
+
+const DIFFERENT_PARTS = new Set(["towbar:towball", "towball:towbar"]);
+const MISSPELLINGS = new Set(["headlght", "alternater"]);
+
+function catalogueCorrection(query: string) {
+  const tokens = words(query);
+  if (!dictionary) dictionary = catalogueTokens();
+  for (const token of tokens) {
+    if (token.length < 4 || dictionary.includes(token)) continue;
+    const near = dictionary.find(
+      (word) => word.length >= 4 && Math.abs(word.length - token.length) <= 1 && levenshtein(token, word) === 1,
+    );
+    if (near) return { kind: "spelling" as const, term: near };
+    const synonym = (SYNONYMS[token] ?? []).find((item) => dictionary.includes(item) && !DIFFERENT_PARTS.has(`${token}:${item}`));
+    if (synonym) return { kind: MISSPELLINGS.has(token) ? "spelling" as const : "synonym" as const, term: synonym };
+  }
+  return null;
+}
+
+export function suggestionKind(query: string) {
+  const correction = catalogueCorrection(query);
+  if (correction) return correction;
+  if (/\b(wiring|category)\b/i.test(query)) return { kind: "category" as const, term: "" };
+  return { kind: "missing" as const, term: "" };
+}
+
+export function closestTerm(query: string) {
+  const tokens = words(query);
+  if (!dictionary) dictionary = catalogueTokens();
+  const suggestions: string[] = [];
+  for (const token of tokens) {
+    if (token.length < 4 || dictionary.includes(token)) continue;
+    const synonym = (SYNONYMS[token] ?? []).find((item) => dictionary.includes(item));
+    if (synonym) {
+      suggestions.push(synonym);
+      continue;
+    }
+    const near = dictionary.find(
+      (word) => word.length >= 4 && Math.abs(word.length - token.length) <= 1 && levenshtein(token, word) === 1,
+    );
+    if (near) suggestions.push(near);
+  }
+  return [...new Set(suggestions)].slice(0, 3);
+}
+
