@@ -204,14 +204,15 @@ const MISSPELLINGS = new Set(["headlght", "alternater"]);
 
 function catalogueCorrection(query: string) {
   const tokens = words(query);
-  if (!dictionary) dictionary = catalogueTokens();
+  const wordsList = dictionary ?? catalogueTokens();
+  dictionary = wordsList;
   for (const token of tokens) {
-    if (token.length < 4 || dictionary.includes(token)) continue;
-    const near = dictionary.find(
+    if (token.length < 4 || wordsList.includes(token)) continue;
+    const near = wordsList.find(
       (word) => word.length >= 4 && Math.abs(word.length - token.length) <= 1 && levenshtein(token, word) === 1,
     );
     if (near) return { kind: "spelling" as const, term: near };
-    const synonym = (SYNONYMS[token] ?? []).find((item) => dictionary.includes(item) && !DIFFERENT_PARTS.has(`${token}:${item}`));
+    const synonym = (SYNONYMS[token] ?? []).find((item) => wordsList.includes(item) && !DIFFERENT_PARTS.has(`${token}:${item}`));
     if (synonym) return { kind: MISSPELLINGS.has(token) ? "spelling" as const : "synonym" as const, term: synonym };
   }
   return null;
@@ -226,16 +227,17 @@ export function suggestionKind(query: string) {
 
 export function closestTerm(query: string) {
   const tokens = words(query);
-  if (!dictionary) dictionary = catalogueTokens();
+  const wordsList = dictionary ?? catalogueTokens();
+  dictionary = wordsList;
   const suggestions: string[] = [];
   for (const token of tokens) {
-    if (token.length < 4 || dictionary.includes(token)) continue;
-    const synonym = (SYNONYMS[token] ?? []).find((item) => dictionary.includes(item));
+    if (token.length < 4 || wordsList.includes(token)) continue;
+    const synonym = (SYNONYMS[token] ?? []).find((item) => wordsList.includes(item));
     if (synonym) {
       suggestions.push(synonym);
       continue;
     }
-    const near = dictionary.find(
+    const near = wordsList.find(
       (word) => word.length >= 4 && Math.abs(word.length - token.length) <= 1 && levenshtein(token, word) === 1,
     );
     if (near) suggestions.push(near);
