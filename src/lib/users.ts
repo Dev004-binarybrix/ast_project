@@ -1,11 +1,11 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "fs";
-import path from "path";
 import { DEMO_PASSWORD } from "./constants";
+import { dataFile, readJsonFile, writeJsonFile } from "./data-file";
 import { hashPassword } from "./password";
 import type { AccountBranch, PublicUser, Role, User } from "./types";
 import { ACCOUNT_BRANCHES, ROLES } from "./types";
 
-const file = path.join(process.cwd(), "data", "users.json");
+const file = dataFile("users.json");
+let memory: User[] | null = null;
 
 function at(daysAgo: number, hours: number, minutes: number) {
   const date = new Date();
@@ -30,34 +30,36 @@ async function seedUsers(): Promise<User[]> {
   return people.map((person) => ({ ...person, passwordHash, createdAt }));
 }
 
-function ensureFile() {
-  if (!existsSync(file)) {
-    throw new Error("Users store is not ready");
-  }
-}
-
 let seeding: Promise<void> | null = null;
 
 export function readyUsers() {
-  if (existsSync(file)) return Promise.resolve();
+  if (memory) return Promise.resolve();
+  const stored = readJsonFile<User[]>(file);
+  if (stored) {
+    memory = stored;
+    return Promise.resolve();
+  }
   if (!seeding) {
     seeding = (async () => {
-      mkdirSync(path.dirname(file), { recursive: true });
-      const users = await seedUsers();
-      writeFileSync(file, JSON.stringify(users, null, 2));
+      memory = await seedUsers();
+      writeJsonFile(file, memory);
     })();
   }
   return seeding;
 }
 
 function read(): User[] {
-  ensureFile();
-  return JSON.parse(readFileSync(file, "utf8")) as User[];
+  if (!memory) {
+    const stored = readJsonFile<User[]>(file);
+    if (!stored) throw new Error("Users store is not ready");
+    memory = stored;
+  }
+  return memory;
 }
 
 function write(users: User[]) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(users, null, 2));
+  memory = users;
+  writeJsonFile(file, users);
 }
 
 export function toPublic(user: User): PublicUser {

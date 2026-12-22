@@ -1,5 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import path from "path";
+import { dataFile, readJsonFile, writeJsonFile } from "./data-file";
 import { closestTerm, suggestionKind } from "./search";
 import { getUserById } from "./users";
 
@@ -23,7 +22,8 @@ export type SearchLogRow = {
   searches: Array<{ userName: string; createdAt: string; branch: string }>;
 };
 
-const file = path.join(process.cwd(), "data", "search-log.json");
+const file = dataFile("search-log.json");
+let memory: SearchLogEntry[] | null = null;
 
 function seed(): SearchLogEntry[] {
   const samples = [
@@ -46,13 +46,15 @@ function seed(): SearchLogEntry[] {
 }
 
 function read(): SearchLogEntry[] {
-  if (!existsSync(file)) {
-    mkdirSync(path.dirname(file), { recursive: true });
-    const entries = seed();
-    writeFileSync(file, JSON.stringify(entries, null, 2));
-    return entries;
+  if (memory) return memory;
+  const stored = readJsonFile<SearchLogEntry[]>(file);
+  if (stored) {
+    memory = stored;
+    return memory;
   }
-  return JSON.parse(readFileSync(file, "utf8")) as SearchLogEntry[];
+  memory = seed();
+  writeJsonFile(file, memory);
+  return memory;
 }
 
 export function listSearchLogs() {
@@ -79,8 +81,8 @@ export function logMiss(input: { query: string; userId: string; userName: string
     createdAt: new Date().toISOString(),
     suggestions: closestTerm(query),
   });
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(logs.slice(0, 400), null, 2));
+  memory = logs.slice(0, 400);
+  writeJsonFile(file, memory);
 }
 
 export function reviewLogs(logs: SearchLogEntry[]) {
