@@ -33,6 +33,7 @@ export type Product = {
   title: string;
   brand: string;
   category: string;
+  subCategory: string;
   color: string;
   size: string;
   oeNumbers: string[];

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CopyButton } from "@/components/copy-button";
 import { ProductGallery } from "@/components/product-gallery";
+import { RichText } from "@/components/rich-text";
 import { StaffHeader } from "@/components/staff-header";
 import { getProduct } from "@/lib/catalogue";
 import { getCurrentUser, getWorkingBranch } from "@/lib/current";
@@ -21,7 +22,7 @@ export default async function ProductPage({
   if (user.role === "admin") redirect("/admin/users");
 
   const { sku } = await params;
-  const product = getProduct(sku);
+  const product = await getProduct(sku);
   if (!product) notFound();
   const { from } = await searchParams;
   const back = from && from.startsWith("/results") ? from : "/search";
@@ -66,6 +67,7 @@ export default async function ProductPage({
             </div>
             <p className="mt-2 text-sm text-[#616161]">
               Category: {product.category}
+              {product.subCategory ? <span className="ml-4">Sub-category: {product.subCategory}</span> : null}
               {fits ? <span className="ml-4">Fits: {fits}</span> : null}
             </p>
 
@@ -115,20 +117,28 @@ export default async function ProductPage({
 
         <section className="mt-6 space-y-2">
           <Accordion title="Description" open>
-            <p>{product.description}</p>
+            <RichText text={product.description} />
           </Accordion>
           <Accordion title="Specs" open>
             <dl>
               {product.specs.map((spec) => (
                 <div key={spec.label} className="grid grid-cols-[180px_minmax(0,1fr)] gap-4 border-b border-[#f0f0f0] py-2 text-sm">
                   <dt className="text-[#616161]">{spec.label}</dt>
-                  <dd className="font-semibold text-[#242424]">{spec.value}</dd>
+                  <dd className="font-semibold text-[#242424]">
+                    {/^https?:\/\//i.test(spec.value) ? (
+                      <a href={spec.value} target="_blank" rel="noreferrer" className="break-all text-[#0f6cbd] hover:underline">
+                        {spec.value}
+                      </a>
+                    ) : (
+                      spec.value
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>
           </Accordion>
           <Accordion title="How-to Guide">
-            <p>{product.howTo}</p>
+            <RichText text={product.howTo} />
           </Accordion>
         </section>
       </main>

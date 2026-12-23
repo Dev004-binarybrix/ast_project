@@ -8,9 +8,11 @@ import { SortSelect } from "@/components/sort-select";
 import { StaffHeader } from "@/components/staff-header";
 import { PAGE_SIZE } from "@/lib/constants";
 import { getCurrentUser, getWorkingBranch } from "@/lib/current";
+import { subcategoryLabel } from "@/lib/category-tree";
 import { hrefFor, parseSearchState } from "@/lib/query";
 import { availabilityOrder } from "@/lib/locations";
 import { closestTerm, searchCatalogue } from "@/lib/search";
+import { recordSearchHistory } from "@/lib/search-history";
 import { logMiss } from "@/lib/search-log";
 
 export default async function ResultsPage({
@@ -23,13 +25,14 @@ export default async function ResultsPage({
   if (user.role === "admin") redirect("/admin/users");
 
   const state = parseSearchState(await searchParams);
-  const hasScope = Boolean(state.q.trim()) || state.browse || state.category.length || state.brand.length;
+  const hasScope = Boolean(state.q.trim()) || state.browse || state.category.length || state.subcategory.length || state.brand.length;
   if (!hasScope) redirect("/search");
 
   const branch = await getWorkingBranch(user.branch);
-  const result = searchCatalogue(state.q, state, branch, state.sort);
+  if (state.q.trim()) await recordSearchHistory(user.id, state.q.trim());
+  const result = await searchCatalogue(state.q, state, branch, state.sort);
   if (state.q.trim() && result.unfilteredTotal === 0) {
-    logMiss({ query: state.q.trim(), userId: user.id, userName: user.name, branch });
+    await logMiss({ query: state.q.trim(), userId: user.id, userName: user.name, branch });
   }
 
   const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
@@ -37,7 +40,7 @@ export default async function ResultsPage({
   const viewState = { ...state, page };
   const slice = result.hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const returnTo = hrefFor(viewState);
-  const suggestions = result.unfilteredTotal === 0 ? closestTerm(state.q) : [];
+  const suggestions = result.unfilteredTotal === 0 ? await closestTerm(state.q) : [];
   const sorts = [
     ["relevance", "Sort by: Best match"],
     ["name", "Sort by: Name"],
@@ -49,6 +52,7 @@ export default async function ResultsPage({
   const chips = [
     ...state.brand.map((value) => ({ label: `Brand: ${value}`, href: hrefFor(viewState, { brand: state.brand.filter((item) => item !== value), page: 1 }) })),
     ...state.category.map((value) => ({ label: `Category: ${value}`, href: hrefFor(viewState, { category: state.category.filter((item) => item !== value), page: 1 }) })),
+    ...state.subcategory.map((value) => ({ label: `Sub-category: ${subcategoryLabel(value)}`, href: hrefFor(viewState, { subcategory: state.subcategory.filter((item) => item !== value), page: 1 }) })),
     ...state.availability.map((value) => ({ label: value, href: hrefFor(viewState, { availability: state.availability.filter((item) => item !== value), page: 1 }) })),
     ...state.color.map((value) => ({ label: `Color: ${value}`, href: hrefFor(viewState, { color: state.color.filter((item) => item !== value), page: 1 }) })),
     ...state.size.map((value) => ({ label: `Size: ${value}`, href: hrefFor(viewState, { size: state.size.filter((item) => item !== value), page: 1 }) })),
@@ -64,11 +68,17 @@ export default async function ResultsPage({
       {result.unfilteredTotal === 0 ? (
         <main className="mx-auto max-w-xl px-4 py-20 text-center">
           <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-white text-2xl shadow-sm">⌕</div>
-          <h1 className="mt-4 text-2xl font-semibold">No parts found</h1>
+          <h1 className="mt-4 text-2xl font-semibold">{state.q.trim() ? "No parts found" : "The catalogue is empty"}</h1>
           <p className="mt-2 text-[#424242]">
-            Nothing in the catalogue matches <span className="font-semibold">“{state.q.trim()}”</span>. This search has been logged for the catalogue review.
+            {state.q.trim() ? (
+              <>
+                Nothing in the catalogue matches <span className="font-semibold">“{state.q.trim()}”</span>. This search has been logged for the catalogue review.
+              </>
+            ) : (
+              "Ask an administrator to import products before searching or browsing."
+            )}
           </p>
-          {suggestions.length > 0 ? (
+          {state.q.trim() && suggestions.length > 0 ? (
             <div className="mt-5">
               <p className="text-sm text-[#616161]">Closest catalogue terms</p>
               <div className="mt-2 flex flex-wrap justify-center gap-2">
@@ -79,14 +89,14 @@ export default async function ResultsPage({
                 ))}
               </div>
             </div>
-          ) : (
+          ) : state.q.trim() ? (
             <p className="mt-4 text-sm text-[#616161]">Try a shorter name, a brand, or a part number.</p>
-          )}
+          ) : null}
           <Link href="/search" className="mt-6 inline-block text-sm font-medium text-[#0f6cbd]">Back to search</Link>
         </main>
       ) : (
         <div className="flex flex-col lg:flex-row">
-          <aside className="border-b border-[#e1e1e1] bg-[#fafafa] lg:min-h-[calc(100vh-56px)] lg:w-60 lg:shrink-0 lg:border-b-0 lg:border-r">
+          <aside className="border-b border-[#e1e1e1] bg-[#fafafa] lg:min-h-[calc(100vh-56px)] lg:w-[27rem] lg:shrink-0 lg:border-b-0 lg:border-r">
             <Filters state={viewState} facets={result.facets} branch={branch} locationTotals={locationTotals} />
           </aside>
           <main className="min-w-0 flex-1 px-4 py-4">
@@ -129,7 +139,7 @@ export default async function ResultsPage({
               <div className="rounded-[4px] border border-dashed border-[#d1d1d1] bg-white px-6 py-12 text-center">
                 <p className="font-semibold">No parts match these filters</p>
                 <p className="mt-1 text-sm text-[#616161]">The search found parts, but the selected filters remove all of them.</p>
-                <Link href={hrefFor(viewState, { brand: [], category: [], availability: [], color: [], size: [], page: 1 })} className="mt-3 inline-block text-sm font-medium text-[#0f6cbd]">
+                <Link href={hrefFor(viewState, { brand: [], category: [], subcategory: [], availability: [], color: [], size: [], page: 1 })} className="mt-3 inline-block text-sm font-medium text-[#0f6cbd]">
                   Clear filters
                 </Link>
               </div>
@@ -142,6 +152,7 @@ export default async function ResultsPage({
                     title={product.title}
                     brand={product.brand}
                     category={product.category}
+                    subCategory={product.subCategory}
                     images={product.images}
                     stock={product.stock}
                     branch={branch}
@@ -158,6 +169,7 @@ export default async function ResultsPage({
                     title={product.title}
                     brand={product.brand}
                     category={product.category}
+                    subCategory={product.subCategory}
                     images={product.images}
                     stock={product.stock}
                     branch={branch}

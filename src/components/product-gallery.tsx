@@ -58,7 +58,7 @@ export function ProductGallery({
           </>
         ) : null}
       </div>
-      <div className={`mt-2 grid gap-2 ${frames.length > 4 ? "grid-cols-6" : "grid-cols-4"}`}>
+      <div className={`mt-2 grid gap-2 ${frames.length > 6 ? "grid-cols-4 sm:grid-cols-8" : frames.length > 4 ? "grid-cols-6" : "grid-cols-4"}`}>
         {frames.map((item, index) => (
           <button
             key={`${item}-${index}`}

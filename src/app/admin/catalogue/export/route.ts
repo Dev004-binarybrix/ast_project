@@ -1,17 +1,15 @@
 import { getCurrentUser } from "@/lib/current";
-import { productCatalogueCsv } from "@/lib/product-import";
-import { readyUsers } from "@/lib/users";
+import { productCatalogueXlsx } from "@/lib/product-import";
 
 export async function GET() {
-  await readyUsers();
   const user = await getCurrentUser();
   if (!user || user.role !== "admin") {
     return new Response("Sign in as an administrator to export the catalogue.", { status: 401 });
   }
-  return new Response(productCatalogueCsv(), {
+  return new Response(await productCatalogueXlsx(), {
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="ast-product-catalogue.csv"',
+      "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "Content-Disposition": 'attachment; filename="ast-product-catalogue.xlsx"',
     },
   });
 }

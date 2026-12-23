@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { CATEGORY_TONES } from "@/lib/constants";
+import { categoryTone } from "@/lib/constants";
 
 const FRAMES = ["front", "angle", "detail", "side"] as const;
 
@@ -19,7 +19,7 @@ export function ProductVisual({
   frame?: number;
   className?: string;
 }) {
-  const tone = CATEGORY_TONES[category] ?? { from: "#e8e8e8", to: "#c8c8c8", ink: "#242424" };
+  const tone = categoryTone(category);
   const shift = frame;
   const gradientId = `g-${brand}-${category}-${title}-${shift}`.replace(/[^a-z0-9]+/gi, "");
   return (

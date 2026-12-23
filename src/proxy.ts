@@ -2,27 +2,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { openSession } from "./lib/session-token";
 import { getUserById, readyUsers } from "./lib/users";
 
-function recentCookie(request: NextRequest, response: NextResponse) {
-  if (request.nextUrl.pathname !== "/results") return response;
-  const query = request.nextUrl.searchParams.get("q")?.trim();
-  if (!query) return response;
-  let previous: string[] = [];
-  try {
-    const parsed = JSON.parse(request.cookies.get("ast_recent")?.value ?? "[]") as unknown;
-    previous = Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === "string") : [];
-  } catch {
-    previous = [];
-  }
-  const next = [query, ...previous.filter((item) => item.toLowerCase() !== query.toLowerCase())].slice(0, 6);
-  response.cookies.set("ast_recent", JSON.stringify(next), {
-    httpOnly: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 90,
-  });
-  return response;
-}
-
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname.startsWith("/_next") || pathname.startsWith("/favicon") || /\.[a-zA-Z0-9]+$/.test(pathname)) {
@@ -31,7 +10,7 @@ export async function proxy(request: NextRequest) {
 
   await readyUsers();
   const session = openSession(request.cookies.get("ast_session")?.value);
-  const user = session ? getUserById(session.uid) : null;
+  const user = session ? await getUserById(session.uid) : null;
   const active = user?.enabled ? user : null;
 
   if (session && !active) {
@@ -63,7 +42,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(active.role === "admin" ? "/admin/users" : "/search", request.url));
   }
 
-  return recentCookie(request, NextResponse.next());
+  return NextResponse.next();
 }
 
 export const config = {

@@ -2,9 +2,28 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { hrefFor, toggleFilter, type SearchState } from "@/lib/query";
+import {
+  categoryFullySelected,
+  categoryPartlySelected,
+  childSelected,
+} from "@/lib/category-tree";
+import { hrefFor, toggleCategoryChild, toggleCategoryParent, toggleFilter, type SearchState } from "@/lib/query";
 import { locationLabel } from "@/lib/locations";
-import type { Facet } from "@/lib/search";
+import type { CategoryFacet, Facet } from "@/lib/search";
+
+function Check({ on, partial }: { on: boolean; partial?: boolean }) {
+  return (
+    <span className={`grid h-3.5 w-3.5 place-items-center rounded-[2px] border ${on || partial ? "border-[#0f6cbd] bg-[#0f6cbd] text-white" : "border-[#8a8a8a] bg-white"}`}>
+      {on ? (
+        <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M1.5 5.2L3.8 7.4L8.5 2.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      ) : partial ? (
+        <span className="block h-0.5 w-2 bg-white" />
+      ) : null}
+    </span>
+  );
+}
 
 function Group({
   title,
@@ -20,7 +39,7 @@ function Group({
   facets: Facet[];
   selected: string[];
   state: SearchState;
-  facet: "brand" | "category" | "availability" | "color" | "size";
+  facet: "brand" | "category" | "subcategory" | "availability" | "color" | "size";
   label?: (value: string) => string;
   note?: string;
   children?: React.ReactNode;
@@ -46,13 +65,7 @@ function Group({
                     aria-pressed={on}
                     className="flex items-center gap-2 text-sm text-[#242424]"
                   >
-                    <span className={`grid h-3.5 w-3.5 place-items-center rounded-[2px] border ${on ? "border-[#0f6cbd] bg-[#0f6cbd] text-white" : "border-[#8a8a8a] bg-white"}`}>
-                      {on ? (
-                        <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
-                          <path d="M1.5 5.2L3.8 7.4L8.5 2.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-                        </svg>
-                      ) : null}
-                    </span>
+                    <Check on={on} />
                     <span className="min-w-0 flex-1 truncate">{label ? label(item.value) : item.value}</span>
                     <span className="tabular-nums text-xs text-[#8a8a8a]">({item.count})</span>
                   </Link>
@@ -62,6 +75,78 @@ function Group({
           </ul>
           {children}
         </>
+      ) : null}
+    </fieldset>
+  );
+}
+
+function CategoryTree({ tree, state }: { tree: CategoryFacet[]; state: SearchState }) {
+  const [open, setOpen] = useState(true);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(tree.map((node) => [node.value, true])),
+  );
+  if (tree.length === 0) return null;
+  return (
+    <fieldset>
+      <button type="button" onClick={() => setOpen((value) => !value)} className="mb-2 flex w-full items-center justify-between text-left">
+        <legend className="text-sm font-semibold text-[#242424]">Category</legend>
+        <span className="text-[10px] text-[#616161]" aria-hidden="true">{open ? "▴" : "▾"}</span>
+      </button>
+      {open ? (
+        <ul className="space-y-1.5" role="tree" aria-label="Category tree">
+          {tree.map((node) => {
+            const full = categoryFullySelected(node, state.category, state.subcategory);
+            const partial = categoryPartlySelected(node, state.category, state.subcategory);
+            const showChildren = expanded[node.value] ?? true;
+            return (
+              <li key={node.value} role="treeitem" aria-expanded={node.children.length ? showChildren : undefined} aria-selected={full}>
+                <div className="flex items-center gap-1">
+                  {node.children.length > 0 ? (
+                    <button
+                      type="button"
+                      aria-label={showChildren ? `Collapse ${node.value}` : `Expand ${node.value}`}
+                      onClick={() => setExpanded((current) => ({ ...current, [node.value]: !showChildren }))}
+                      className="grid h-4 w-4 shrink-0 place-items-center text-[10px] text-[#616161]"
+                    >
+                      {showChildren ? "▾" : "▸"}
+                    </button>
+                  ) : (
+                    <span className="inline-block w-4 shrink-0" />
+                  )}
+                  <Link
+                    href={toggleCategoryParent(state, node)}
+                    aria-pressed={full}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-sm text-[#242424]"
+                  >
+                    <Check on={full} partial={partial} />
+                    <span className="min-w-0 flex-1 truncate font-medium">{node.value}</span>
+                    <span className="tabular-nums text-xs text-[#8a8a8a]">({node.count})</span>
+                  </Link>
+                </div>
+                {showChildren && node.children.length > 0 ? (
+                  <ul className="mt-1 space-y-1 border-l border-[#e1e1e1] ml-2 pl-3" role="group">
+                    {node.children.map((child) => {
+                      const on = childSelected(node.value, child.value, state.category, state.subcategory);
+                      return (
+                        <li key={`${node.value}-${child.value}`} role="treeitem" aria-selected={on}>
+                          <Link
+                            href={toggleCategoryChild(state, node, child.value)}
+                            aria-pressed={on}
+                            className="flex items-center gap-2 text-sm text-[#424242]"
+                          >
+                            <Check on={on} />
+                            <span className="min-w-0 flex-1 truncate" title={child.value}>{child.value}</span>
+                            <span className="tabular-nums text-xs text-[#8a8a8a]">({child.count})</span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
     </fieldset>
   );
@@ -77,6 +162,8 @@ export function Filters({
   facets: {
     brand: Facet[];
     category: Facet[];
+    subcategory: Facet[];
+    categoryTree: CategoryFacet[];
     availability: Facet[];
     color: Facet[];
     size: Facet[];
@@ -84,19 +171,19 @@ export function Filters({
   branch: string;
   locationTotals: Array<{ location: string; qty: number }>;
 }) {
-  const active = state.brand.length + state.category.length + state.availability.length + state.color.length + state.size.length;
+  const active = state.brand.length + state.category.length + state.subcategory.length + state.availability.length + state.color.length + state.size.length;
   return (
     <div className="space-y-5 p-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold text-[#242424]">Filters</h2>
         {active > 0 ? (
-          <Link href={hrefFor(state, { brand: [], category: [], availability: [], color: [], size: [], page: 1 })} className="text-xs font-medium text-[#0f6cbd]">
+          <Link href={hrefFor(state, { brand: [], category: [], subcategory: [], availability: [], color: [], size: [], page: 1 })} className="text-xs font-medium text-[#0f6cbd]">
             Clear all
           </Link>
         ) : null}
       </div>
       <Group title="Brand" facets={facets.brand} selected={state.brand} state={state} facet="brand" />
-      <Group title="Category" facets={facets.category} selected={state.category} state={state} facet="category" />
+      <CategoryTree tree={facets.categoryTree} state={state} />
       <Group
         title="Availability"
         facets={facets.availability}

@@ -9,6 +9,7 @@ export function ProductRow({
   title,
   brand,
   category,
+  subCategory,
   images,
   stock,
   branch,
@@ -18,6 +19,7 @@ export function ProductRow({
   title: string;
   brand: string;
   category: string;
+  subCategory?: string;
   images?: string[];
   stock: Record<StockLocation, number>;
   branch: string;
@@ -28,7 +30,7 @@ export function ProductRow({
       <ProductMedia title={title} brand={brand} category={category} images={images} size="row" href={href} />
       <div className="min-w-0 flex-1">
         <Link href={href} className="block truncate text-sm font-semibold hover:text-[#0f6cbd]">{title}</Link>
-        <p className="text-xs text-[#616161]">{brand} · {category}</p>
+        <p className="text-xs text-[#616161]">{[brand, category, subCategory].filter(Boolean).join(" · ")}</p>
       </div>
       <StockFlyout stock={stock} branch={branch} align="right" />
       <div className="flex w-40 items-center justify-end gap-1">

@@ -9,6 +9,7 @@ export function ProductCard({
   title,
   brand,
   category,
+  subCategory,
   images,
   stock,
   branch,
@@ -18,6 +19,7 @@ export function ProductCard({
   title: string;
   brand: string;
   category: string;
+  subCategory?: string;
   images?: string[];
   stock: Record<StockLocation, number>;
   branch: string;
@@ -30,6 +32,7 @@ export function ProductCard({
         <Link href={href} className="line-clamp-2 text-sm font-semibold leading-5 text-[#242424] hover:text-[#0f6cbd]">
           {title}
         </Link>
+        <p className="text-xs text-[#616161]">{[category, subCategory].filter(Boolean).join(" · ")}</p>
         <div className="flex items-center gap-1">
           <span className="font-mono text-xs text-[#616161]">{sku}</span>
           <CopyButton value={sku} iconOnly />

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import type { Role } from "./types";
 
-const SECRET = process.env.AUTH_SECRET || "ast-local-dev-secret";
+const SECRET = process.env["AUTH_SECRET"] || "ast-local-dev-secret";
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export type SessionPayload = {

@@ -1,4 +1,5 @@
 import { catalogueTokens, listProducts } from "./catalogue";
+import { buildCategoryTree, matchesCategoryTree, type CategoryFacet } from "./category-tree";
 import { availabilityOrder } from "./locations";
 import type { Product, StockLocation } from "./types";
 
@@ -8,9 +9,11 @@ export type Filters = {
   availability: string[];
   color: string[];
   size: string[];
+  subcategory: string[];
 };
 
 export type Facet = { value: string; count: number };
+export type { CategoryFacet };
 
 export type SearchHit = Product & { score: number };
 
@@ -84,7 +87,7 @@ function scoreProduct(product: Product, query: string): Score {
   const queryTokens = words(query);
   const queryCompact = compact(query);
   const titleTokens = words(product.title);
-  const haystack = words([product.title, product.brand, product.category, product.color, product.size, product.description, product.sku, ...product.oeNumbers].join(" "));
+  const haystack = words([product.title, product.brand, product.category, product.subCategory, product.color, product.size, product.description, product.sku, ...product.oeNumbers].join(" "));
   const partNumbers = [product.sku, ...product.oeNumbers].map(compact);
   let exact = 0;
   let relaxed = 0;
@@ -101,7 +104,7 @@ function scoreProduct(product: Product, query: string): Score {
     if (product.brand.toLowerCase() === token) exact += 40;
     if (titleTokens.includes(token)) exact += 34;
     else if (haystack.includes(token)) exact += 16;
-    if (product.category.toLowerCase().includes(token)) exact += 18;
+    if (product.category.toLowerCase().includes(token) || product.subCategory.toLowerCase().includes(token)) exact += 18;
 
     for (const form of forms.slice(1)) {
       if (titleTokens.includes(form) || haystack.includes(form) || product.brand.toLowerCase() === form) {
@@ -124,9 +127,11 @@ function hasStock(product: Product, location: string) {
   return (product.stock[location as StockLocation] ?? 0) > 0;
 }
 
-function passes(product: Product, filters: Filters, except?: keyof Filters) {
+function passes(product: Product, filters: Filters, except?: keyof Filters | "tree") {
   if (except !== "brand" && filters.brand.length && !filters.brand.includes(product.brand)) return false;
-  if (except !== "category" && filters.category.length && !filters.category.includes(product.category)) return false;
+  if (except !== "tree" && except !== "category" && except !== "subcategory") {
+    if (!matchesCategoryTree(product, filters.category, filters.subcategory)) return false;
+  }
   if (except !== "color" && filters.color.length && !filters.color.includes(product.color)) return false;
   if (except !== "size" && filters.size.length && !filters.size.includes(product.size)) return false;
   if (except !== "availability" && filters.availability.length && !filters.availability.some((location) => hasStock(product, location))) {
@@ -151,10 +156,10 @@ function facetValues(products: Product[], pick: (product: Product) => string, se
     .sort((a, b) => a.value.localeCompare(b.value));
 }
 
-export function searchCatalogue(query: string, filters: Filters, branch: string, sort: string) {
+export async function searchCatalogue(query: string, filters: Filters, branch: string, sort: string) {
   const trimmed = query.trim();
   const browsing = !trimmed;
-  const scored = listProducts().map((product) => ({ product, score: browsing ? { exact: 1, relaxed: 1 } : scoreProduct(product, trimmed) }));
+  const scored = (await listProducts()).map((product) => ({ product, score: browsing ? { exact: 1, relaxed: 1 } : scoreProduct(product, trimmed) }));
   const anyExact = scored.some((item) => item.score.exact > 0);
   const relaxed = !browsing && !anyExact && scored.some((item) => item.score.relaxed > 0);
   const hits: SearchHit[] = scored
@@ -164,7 +169,7 @@ export function searchCatalogue(query: string, filters: Filters, branch: string,
   const filtered = hits.filter((product) => passes(product, filters));
   const sorted = [...filtered].sort((a, b) => compareHits(a, b, sort));
 
-  const pool = (except: keyof Filters) => hits.filter((product) => passes(product, filters, except));
+  const pool = (except: keyof Filters | "tree") => hits.filter((product) => passes(product, filters, except));
   const availability = availabilityOrder(branch).map((location) => ({
     value: location,
     count: pool("availability").filter((product) => hasStock(product, location)).length,
@@ -179,6 +184,8 @@ export function searchCatalogue(query: string, filters: Filters, branch: string,
     facets: {
       brand: facetValues(pool("brand"), (product) => product.brand, filters.brand),
       category: facetValues(pool("category"), (product) => product.category, filters.category),
+      subcategory: facetValues(pool("subcategory"), (product) => product.subCategory, filters.subcategory),
+      categoryTree: buildCategoryTree(pool("tree"), filters.category, filters.subcategory),
       color: facetValues(pool("color"), (product) => product.color, filters.color),
       size: facetValues(pool("size"), (product) => product.size, filters.size),
       availability,
@@ -206,9 +213,9 @@ export function resetSearchIndex() {
 const DIFFERENT_PARTS = new Set(["towbar:towball", "towball:towbar"]);
 const MISSPELLINGS = new Set(["headlght", "alternater"]);
 
-function catalogueCorrection(query: string) {
+async function catalogueCorrection(query: string) {
   const tokens = words(query);
-  const wordsList = dictionary ?? catalogueTokens();
+  const wordsList = dictionary ?? (await catalogueTokens());
   dictionary = wordsList;
   for (const token of tokens) {
     if (token.length < 4 || wordsList.includes(token)) continue;
@@ -222,16 +229,16 @@ function catalogueCorrection(query: string) {
   return null;
 }
 
-export function suggestionKind(query: string) {
-  const correction = catalogueCorrection(query);
+export async function suggestionKind(query: string) {
+  const correction = await catalogueCorrection(query);
   if (correction) return correction;
   if (/\b(wiring|category)\b/i.test(query)) return { kind: "category" as const, term: "" };
   return { kind: "missing" as const, term: "" };
 }
 
-export function closestTerm(query: string) {
+export async function closestTerm(query: string) {
   const tokens = words(query);
-  const wordsList = dictionary ?? catalogueTokens();
+  const wordsList = dictionary ?? (await catalogueTokens());
   dictionary = wordsList;
   const suggestions: string[] = [];
   for (const token of tokens) {

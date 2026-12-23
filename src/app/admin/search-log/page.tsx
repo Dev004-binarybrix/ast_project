@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { formatLogWhen, formatWhen } from "@/lib/format";
+import { getCurrentUser } from "@/lib/current";
 import { listSearchLogs, searchLogRows, searchLogStats } from "@/lib/search-log";
-import { readyUsers } from "@/lib/users";
 
 const TONE = {
   missing: "bg-[#f2c811]",
@@ -15,11 +15,11 @@ export default async function SearchLogPage({
 }: {
   searchParams: Promise<{ term?: string }>;
 }) {
-  await readyUsers();
+  await getCurrentUser();
   const { term } = await searchParams;
-  const logs = listSearchLogs();
-  const rows = searchLogRows(logs);
-  const stats = searchLogStats(logs);
+  const logs = await listSearchLogs();
+  const rows = await searchLogRows(logs);
+  const stats = await searchLogStats(logs);
   const selected = rows.find((row) => row.query.toLowerCase() === (term ?? "").toLowerCase()) ?? null;
 
   return (

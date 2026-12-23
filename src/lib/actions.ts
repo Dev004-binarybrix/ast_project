@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { listProducts, saveProducts } from "./catalogue";
 import { verifyPassword } from "./password";
-import { parseProductCsv } from "./product-import";
+import { parseCatalogueFile } from "./product-import";
 import { resetSearchIndex } from "./search";
 import { openSession, sealSession } from "./session-token";
 import { BRANCHES } from "./types";
@@ -43,10 +43,10 @@ const sessionCookie = {
 };
 
 async function requireAdmin() {
-  await readyUsers();
   const jar = await cookies();
+  await readyUsers();
   const session = openSession(jar.get("ast_session")?.value);
-  const user = session ? getUserById(session.uid) : null;
+  const user = session ? await getUserById(session.uid) : null;
   if (!user || !user.enabled || user.role !== "admin") redirect("/login");
   return user;
 }
@@ -56,12 +56,12 @@ export async function loginAction(formData: FormData) {
   const username = String(formData.get("username") ?? "");
   const password = String(formData.get("password") ?? "");
   if (!username.trim() || !password) redirect("/login?error=invalid");
-  const user = getUserByUsername(username);
+  const user = await getUserByUsername(username);
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
     redirect("/login?error=invalid");
   }
   if (!user.enabled) redirect("/login?error=disabled");
-  touchSignIn(user.id);
+  await touchSignIn(user.id);
   const jar = await cookies();
   jar.set("ast_session", sealSession(user.id, user.role), sessionCookie);
   redirect(user.role === "admin" ? "/admin/users" : "/search");
@@ -110,7 +110,7 @@ export async function setEnabledAction(formData: FormData) {
   const id = String(formData.get("id") ?? "");
   const enabled = formData.get("enabled") === "true";
   if (id === admin.id && !enabled) return;
-  setUserEnabled(id, enabled);
+  await setUserEnabled(id, enabled);
   revalidatePath("/admin/users");
 }
 
@@ -119,7 +119,7 @@ export async function deleteUserAction(_prev: ActionState, formData: FormData): 
   const id = String(formData.get("id") ?? "");
   if (id === admin.id) return { error: "You cannot delete your own account." };
   try {
-    deleteUser(id);
+    await deleteUser(id);
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Could not delete the user." };
   }
@@ -141,7 +141,7 @@ export async function resetPasswordAction(_prev: ActionState, formData: FormData
   return { ok: true };
 }
 
-function mergeProducts(current: Product[], incoming: Product[]) {
+function mergeProducts(current: Product[], incoming: Product[], keepStock: boolean) {
   const next = [...current];
   const indexBySku = new Map(next.map((product, index) => [product.sku.toLowerCase(), index]));
   let added = 0;
@@ -154,7 +154,7 @@ function mergeProducts(current: Product[], incoming: Product[]) {
       next.push(product);
       added += 1;
     } else {
-      next[existing] = product;
+      next[existing] = keepStock ? { ...product, stock: next[existing].stock } : product;
       updated += 1;
     }
   }
@@ -165,14 +165,16 @@ export async function importCatalogueAction(_prev: ImportActionState, formData: 
   await requireAdmin();
   const file = formData.get("file");
   const mode = String(formData.get("mode") ?? "merge");
-  if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file to import." };
-  if (file.size > 8 * 1024 * 1024) return { error: "The CSV file must be 8 MB or smaller." };
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose an Excel or CSV file to import." };
+  if (file.size > 8 * 1024 * 1024) return { error: "The import file must be 8 MB or smaller." };
   const name = file.name.toLowerCase();
-  if (!name.endsWith(".csv") && file.type !== "text/csv" && file.type !== "application/vnd.ms-excel") {
-    return { error: "Import a CSV file that matches the product template." };
+  const excel = name.endsWith(".xlsx") || file.type === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const csv = name.endsWith(".csv") || file.type === "text/csv" || file.type === "application/vnd.ms-excel";
+  if (!excel && !csv) {
+    return { error: "Import an .xlsx or .csv file that matches the product template." };
   }
 
-  const parsed = parseProductCsv(await file.text());
+  const parsed = parseCatalogueFile(Buffer.from(await file.arrayBuffer()), file.name);
   if (parsed.issues.length) {
     return {
       error: `The file was not imported. Fix ${parsed.issues.length} ${parsed.issues.length === 1 ? "problem" : "problems"} and try again.`,
@@ -181,7 +183,7 @@ export async function importCatalogueAction(_prev: ImportActionState, formData: 
   }
 
   if (mode === "replace") {
-    saveProducts(parsed.products);
+    await saveProducts(parsed.products);
     resetSearchIndex();
     revalidatePath("/admin/catalogue");
     revalidatePath("/search");
@@ -190,8 +192,8 @@ export async function importCatalogueAction(_prev: ImportActionState, formData: 
     return { ok: true, replaced: true, added: parsed.products.length, updated: 0, total: parsed.products.length };
   }
 
-  const merged = mergeProducts(listProducts(), parsed.products);
-  saveProducts(merged.next);
+  const merged = mergeProducts(await listProducts(), parsed.products, !parsed.hasStock);
+  await saveProducts(merged.next);
   resetSearchIndex();
   revalidatePath("/admin/catalogue");
   revalidatePath("/search");

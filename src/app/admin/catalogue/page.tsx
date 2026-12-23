@@ -1,18 +1,18 @@
 import { CatalogueImport } from "@/components/catalogue-import";
 import { listProducts } from "@/lib/catalogue";
+import { getCurrentUser } from "@/lib/current";
 import { IMPORT_COLUMNS } from "@/lib/product-import";
-import { readyUsers } from "@/lib/users";
 
 export default async function CataloguePage() {
-  await readyUsers();
-  const products = listProducts();
+  await getCurrentUser();
+  const products = await listProducts();
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-[28px] font-semibold leading-tight text-[#242424]">Catalogue</h1>
           <p className="mt-1 text-sm text-[#616161]">
-            Download the product import template, fill one row per product, then import the CSV. {products.length} products are in the current catalogue.
+            Download the Excel import template, fill the Products sheet, then import the workbook. {products.length} products are in the current catalogue.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -30,15 +30,14 @@ export default async function CataloguePage() {
       <div className="rounded-[4px] border border-[#e1e1e1] bg-white px-5 py-4">
         <h2 className="text-base font-semibold text-[#242424]">How to fill the file</h2>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#424242]">
-          <li>Use a CSV file. Excel can open and save this format.</li>
-          <li>Keep the header row exactly as downloaded. Do not rename or reorder columns.</li>
-          <li>Put one product on each row. SKU must be unique.</li>
-          <li>Required columns are sku, title, brand and category.</li>
-          <li>Separate several OE numbers with a comma, for example 1EL010123-001, HL700.</li>
-          <li>Write extra specs as Label:Value pairs separated by a pipe, for example Material:Rubber | Finish:Textured black.</li>
-          <li>Put image URLs or file paths in the images column. Separate several images with a pipe, for example /products/SW-MAT-BLK-1.jpg | https://example.com/sw-mat-blk-2.jpg.</li>
-          <li>Stock columns take whole numbers. Leave a stock cell blank to store 0.</li>
-          <li>The template includes three example products. Replace those rows with the real catalogue before import.</li>
+          <li>Use the Excel workbook. It has three sheets: Products, Column guide, and Category map.</li>
+          <li>Put one product on each row of the Products sheet. Keep the header row exactly as downloaded.</li>
+          <li>SKU must be unique. Required columns are sku, title, brand and category.</li>
+          <li>sub_category is the Streetwize catalogue group, for example Car Wash Brushes.</li>
+          <li>Separate several OE numbers with a comma.</li>
+          <li>Write extra specs as Label:Value pairs separated by a pipe, for example Barcode:5026637642395 | Carton Qty:12.</li>
+          <li>Put image links in image_urls, comma-separated, with the main image first.</li>
+          <li>CSV files with the same Products columns can also be imported.</li>
         </ul>
       </div>
 

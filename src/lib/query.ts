@@ -1,4 +1,10 @@
-import type { Filters } from "./search";
+import type { CategoryFacet, Filters } from "./search";
+import {
+  categoryFullySelected,
+  childSelected,
+  parseSubcategoryKey,
+  subcategoryKey,
+} from "./category-tree";
 
 export type SearchState = Filters & {
   q: string;
@@ -21,6 +27,7 @@ export function parseSearchState(raw: Record<string, string | string[] | undefin
     q: typeof raw.q === "string" ? raw.q : "",
     brand: many(raw.brand),
     category: many(raw.category),
+    subcategory: many(raw.subcategory),
     availability: many(raw.availability),
     color: many(raw.color),
     size: many(raw.size),
@@ -40,7 +47,7 @@ export function hrefFor(state: SearchState, patch: Partial<SearchState> = {}) {
   const params = new URLSearchParams();
   if (next.q.trim()) params.set("q", next.q.trim());
   if (next.browse && !next.q.trim()) params.set("browse", "1");
-  for (const key of ["brand", "category", "availability", "color", "size"] as const) {
+  for (const key of ["brand", "category", "subcategory", "availability", "color", "size"] as const) {
     for (const value of next[key]) params.append(key, value);
   }
   if (next.sort !== "relevance") params.set("sort", next.sort);
@@ -55,4 +62,46 @@ export function toggleFilter(state: SearchState, key: keyof Filters, value: stri
   if (current.has(value)) current.delete(value);
   else current.add(value);
   return hrefFor(state, { [key]: [...current], page: 1 });
+}
+
+function withoutCategoryBranch(state: SearchState, node: CategoryFacet) {
+  const childNames = new Set(node.children.map((child) => child.value));
+  return {
+    category: state.category.filter((value) => value !== node.value),
+    subcategory: state.subcategory.filter((value) => {
+      const parsed = parseSubcategoryKey(value);
+      if (parsed.category) return parsed.category !== node.value;
+      return !childNames.has(parsed.subcategory);
+    }),
+  };
+}
+
+export function toggleCategoryParent(state: SearchState, node: CategoryFacet) {
+  const branch = withoutCategoryBranch(state, node);
+  if (categoryFullySelected(node, state.category, state.subcategory)) {
+    return hrefFor(state, { ...branch, page: 1 });
+  }
+  return hrefFor(state, { category: [...branch.category, node.value], subcategory: branch.subcategory, page: 1 });
+}
+
+export function toggleCategoryChild(state: SearchState, node: CategoryFacet, child: string) {
+  const branch = withoutCategoryBranch(state, node);
+  const fully = categoryFullySelected(node, state.category, state.subcategory);
+  const on = childSelected(node.value, child, state.category, state.subcategory);
+  let selectedChildren = node.children
+    .filter((item) => childSelected(node.value, item.value, state.category, state.subcategory))
+    .map((item) => item.value);
+
+  if (fully) selectedChildren = node.children.map((item) => item.value);
+  if (on) selectedChildren = selectedChildren.filter((value) => value !== child);
+  else if (!selectedChildren.includes(child)) selectedChildren = [...selectedChildren, child];
+
+  if (selectedChildren.length === node.children.length && node.children.length > 0) {
+    return hrefFor(state, { category: [...branch.category, node.value], subcategory: branch.subcategory, page: 1 });
+  }
+  return hrefFor(state, {
+    category: branch.category,
+    subcategory: [...branch.subcategory, ...selectedChildren.map((value) => subcategoryKey(node.value, value))],
+    page: 1,
+  });
 }

@@ -1,4 +1,9 @@
-import { dataFile, readJsonFile, writeJsonFile } from "./data-file";
+import { desc, sql } from "drizzle-orm";
+import { existsSync } from "fs";
+import { dataFile, readJsonFile } from "./data-file";
+import { getDb } from "./db";
+import { ensureStockSchema } from "./db/ensure";
+import { searchLogs } from "./db/schema";
 import { closestTerm, suggestionKind } from "./search";
 import { getUserById } from "./users";
 
@@ -22,10 +27,19 @@ export type SearchLogRow = {
   searches: Array<{ userName: string; createdAt: string; branch: string }>;
 };
 
-const file = dataFile("search-log.json");
-let memory: SearchLogEntry[] | null = null;
+function toEntry(row: typeof searchLogs.$inferSelect): SearchLogEntry {
+  return {
+    id: row.id,
+    query: row.query,
+    userId: row.userId,
+    userName: row.userName,
+    branch: row.branch ?? undefined,
+    createdAt: row.createdAt,
+    suggestions: Array.isArray(row.suggestions) ? row.suggestions : [],
+  };
+}
 
-function seed(): SearchLogEntry[] {
+async function seed(): Promise<SearchLogEntry[]> {
   const samples = [
     ["xenon ballast", "Emily Clarke", "u-emily"],
     ["towbar 13 pin", "Tom Fletcher", "u-tom"],
@@ -35,57 +49,89 @@ function seed(): SearchLogEntry[] {
     ["xenon ballast", "Tom Fletcher", "u-tom"],
     ["headlght washer jet", "Emily Clarke", "u-emily"],
   ] as const;
-  return samples.map(([query, userName, userId], index) => ({
-    id: `log-seed-${index}`,
-    query,
-    userId,
-    userName,
-    createdAt: new Date(Date.now() - (index + 1) * 36 * 60 * 60 * 1000).toISOString(),
-    suggestions: closestTerm(query),
-  }));
+  return Promise.all(
+    samples.map(async ([query, userName, userId], index) => ({
+      id: `log-seed-${index}`,
+      query,
+      userId,
+      userName,
+      createdAt: new Date(Date.now() - (index + 1) * 36 * 60 * 60 * 1000).toISOString(),
+      suggestions: await closestTerm(query),
+    })),
+  );
 }
 
-function read(): SearchLogEntry[] {
-  if (memory) return memory;
-  const stored = readJsonFile<SearchLogEntry[]>(file);
-  if (stored) {
-    memory = stored;
-    return memory;
+async function insertLogs(entries: SearchLogEntry[]) {
+  if (!entries.length) return;
+  await getDb()
+    .insert(searchLogs)
+    .values(
+      entries.map((entry) => ({
+        id: entry.id,
+        query: entry.query,
+        userId: entry.userId,
+        userName: entry.userName,
+        branch: entry.branch ?? null,
+        createdAt: entry.createdAt,
+        suggestions: entry.suggestions,
+      })),
+    )
+    .onConflictDoNothing();
+}
+
+async function seedIfEmpty() {
+  await ensureStockSchema();
+  const [{ count }] = await getDb().select({ count: sql<number>`count(*)::int` }).from(searchLogs);
+  if (count > 0) return;
+  const file = dataFile("search-log.json");
+  const stored = existsSync(file) ? readJsonFile<SearchLogEntry[]>(file) : null;
+  await insertLogs(Array.isArray(stored) && stored.length ? stored : await seed());
+}
+
+let seeding: Promise<void> | null = null;
+
+async function ready() {
+  if (!seeding) {
+    seeding = seedIfEmpty().catch((error) => {
+      seeding = null;
+      throw error;
+    });
   }
-  memory = seed();
-  writeJsonFile(file, memory);
-  return memory;
+  await seeding;
 }
 
-export function listSearchLogs() {
-  return read().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+export async function listSearchLogs() {
+  await ready();
+  const rows = await getDb().select().from(searchLogs).orderBy(desc(searchLogs.createdAt));
+  return rows.map(toEntry);
 }
 
-export function logMiss(input: { query: string; userId: string; userName: string; branch?: string }) {
+export async function logMiss(input: { query: string; userId: string; userName: string; branch?: string }) {
   const query = input.query.trim();
   if (!query) return;
-  const logs = read();
-  const duplicate = logs.find(
+  await ready();
+  const recent = await listSearchLogs();
+  const duplicate = recent.find(
     (entry) =>
       entry.userId === input.userId &&
       entry.query.toLowerCase() === query.toLowerCase() &&
       Date.now() - Date.parse(entry.createdAt) < 2 * 60 * 1000,
   );
   if (duplicate) return;
-  logs.unshift({
-    id: `log-${crypto.randomUUID()}`,
-    query,
-    userId: input.userId,
-    userName: input.userName,
-    branch: input.branch,
-    createdAt: new Date().toISOString(),
-    suggestions: closestTerm(query),
-  });
-  memory = logs.slice(0, 400);
-  writeJsonFile(file, memory);
+  await insertLogs([
+    {
+      id: `log-${crypto.randomUUID()}`,
+      query,
+      userId: input.userId,
+      userName: input.userName,
+      branch: input.branch,
+      createdAt: new Date().toISOString(),
+      suggestions: await closestTerm(query),
+    },
+  ]);
 }
 
-export function reviewLogs(logs: SearchLogEntry[]) {
+export async function reviewLogs(logs: SearchLogEntry[]) {
   const counts = new Map<string, { query: string; count: number; suggestions: string[] }>();
   for (const entry of logs) {
     const key = entry.query.trim().toLowerCase();
@@ -93,9 +139,11 @@ export function reviewLogs(logs: SearchLogEntry[]) {
     if (current) current.count += 1;
     else counts.set(key, { query: entry.query.trim(), count: 1, suggestions: entry.suggestions });
   }
-  const gaps = [...counts.values()]
-    .map((gap) => ({ ...gap, suggestions: closestTerm(gap.query) }))
-    .sort((a, b) => b.count - a.count || a.query.localeCompare(b.query));
+  const gaps = (
+    await Promise.all(
+      [...counts.values()].map(async (gap) => ({ ...gap, suggestions: await closestTerm(gap.query) })),
+    )
+  ).sort((a, b) => b.count - a.count || a.query.localeCompare(b.query));
   const synonyms = gaps
     .filter((gap) => gap.suggestions.length > 0)
     .slice(0, 4)
@@ -121,13 +169,13 @@ const SEED_BRANCHES: Record<string, string> = {
   "u-oliver": "Support",
 };
 
-function branchFor(entry: SearchLogEntry) {
+async function branchFor(entry: SearchLogEntry) {
   if (entry.branch) return entry.branch;
-  return getUserById(entry.userId)?.branch ?? SEED_BRANCHES[entry.userId] ?? "—";
+  return (await getUserById(entry.userId))?.branch ?? SEED_BRANCHES[entry.userId] ?? "—";
 }
 
-function suggestionLabel(query: string) {
-  const suggestion = suggestionKind(query);
+async function suggestionLabel(query: string) {
+  const suggestion = await suggestionKind(query);
   const term = suggestion.term ? suggestion.term.charAt(0).toUpperCase() + suggestion.term.slice(1) : "";
   if (suggestion.kind === "synonym") return { tone: suggestion.kind, suggestion: `Synonym: ${term}` };
   if (suggestion.kind === "spelling") return { tone: suggestion.kind, suggestion: `Spelling: ${term}` };
@@ -135,7 +183,7 @@ function suggestionLabel(query: string) {
   return { tone: suggestion.kind, suggestion: "Missing product" };
 }
 
-export function searchLogRows(logs: SearchLogEntry[]): SearchLogRow[] {
+export async function searchLogRows(logs: SearchLogEntry[]): Promise<SearchLogRow[]> {
   const groups = new Map<string, SearchLogEntry[]>();
   for (const entry of logs) {
     const key = entry.query.trim().toLowerCase();
@@ -143,29 +191,32 @@ export function searchLogRows(logs: SearchLogEntry[]): SearchLogRow[] {
     list.push(entry);
     groups.set(key, list);
   }
-  return [...groups.values()]
-    .map((entries) => {
+  const rows = await Promise.all(
+    [...groups.values()].map(async (entries) => {
       const ordered = [...entries].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
       const latest = ordered[0];
-      const label = suggestionLabel(latest.query);
+      const label = await suggestionLabel(latest.query);
       return {
         query: latest.query.trim(),
         times: ordered.length,
         lastSearched: latest.createdAt,
-        branch: branchFor(latest),
+        branch: await branchFor(latest),
         suggestion: label.suggestion,
         tone: label.tone,
-        searches: ordered.map((entry) => ({
-          userName: entry.userName,
-          createdAt: entry.createdAt,
-          branch: branchFor(entry),
-        })),
+        searches: await Promise.all(
+          ordered.map(async (entry) => ({
+            userName: entry.userName,
+            createdAt: entry.createdAt,
+            branch: await branchFor(entry),
+          })),
+        ),
       };
-    })
-    .sort((a, b) => b.times - a.times || b.lastSearched.localeCompare(a.lastSearched));
+    }),
+  );
+  return rows.sort((a, b) => b.times - a.times || b.lastSearched.localeCompare(a.lastSearched));
 }
 
-export function searchLogStats(logs: SearchLogEntry[]) {
+export async function searchLogStats(logs: SearchLogEntry[]) {
   const now = Date.now();
   const week = 7 * 24 * 60 * 60 * 1000;
   const recent = logs.filter((entry) => now - Date.parse(entry.createdAt) <= week);
@@ -173,8 +224,8 @@ export function searchLogStats(logs: SearchLogEntry[]) {
     const age = now - Date.parse(entry.createdAt);
     return age > week && age <= week * 2;
   });
-  const rows = searchLogRows(logs);
-  const branches = new Set(logs.map(branchFor).filter((branch) => branch !== "—"));
+  const rows = await searchLogRows(logs);
+  const branches = new Set((await Promise.all(logs.map(branchFor))).filter((branch) => branch !== "—"));
   const spelling = rows.filter((row) => row.tone === "synonym" || row.tone === "spelling").length;
   const missing = rows.filter((row) => row.tone === "missing" || row.tone === "category").length;
   let change = "No searches in the previous week";
@@ -184,7 +235,7 @@ export function searchLogStats(logs: SearchLogEntry[]) {
   } else if (recent.length === 0) {
     change = "None in the last 7 days";
   }
-  const top = searchLogRows(recent)[0];
+  const top = (await searchLogRows(recent))[0];
   return {
     recent: recent.length,
     change,

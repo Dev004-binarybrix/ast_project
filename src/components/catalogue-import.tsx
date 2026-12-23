@@ -10,15 +10,15 @@ export function CatalogueImport({ productCount }: { productCount: number }) {
     <section className="rounded-[4px] border border-[#e1e1e1] bg-white px-5 py-4">
       <h2 className="text-base font-semibold text-[#242424]">Import products</h2>
       <p className="mt-1 text-sm text-[#616161]">
-        Upload a CSV that uses the template columns. The catalogue currently holds {productCount} products.
+        Upload the Excel workbook, or a CSV with the same Products columns. The catalogue currently holds {productCount} products.
       </p>
       <form action={action} className="mt-4 space-y-4">
         <label className="block text-sm font-medium text-[#242424]">
-          CSV file
+          Excel or CSV file
           <input
             type="file"
             name="file"
-            accept=".csv,text/csv"
+            accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
             required
             className="mt-1.5 block w-full text-sm text-[#424242] file:mr-3 file:h-8 file:rounded-[4px] file:border file:border-[#d1d1d1] file:bg-white file:px-3 file:text-sm file:font-medium file:text-[#242424]"
           />
@@ -45,7 +45,7 @@ export function CatalogueImport({ productCount }: { productCount: number }) {
           disabled={pending}
           className="h-8 rounded-[4px] bg-[#0f6cbd] px-3 text-sm font-semibold text-white hover:bg-[#115ea3] disabled:opacity-60"
         >
-          {pending ? "Importing…" : "Import CSV"}
+          {pending ? "Importing…" : "Import file"}
         </button>
       </form>
       {state?.error ? (
