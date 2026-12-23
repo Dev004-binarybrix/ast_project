@@ -15,9 +15,6 @@ export async function getCurrentUser() {
 }
 
 export async function getWorkingBranch(accountBranch: string) {
-  const jar = await cookies();
-  const chosen = jar.get("ast_branch")?.value;
-  if (chosen && (BRANCHES as readonly string[]).includes(chosen)) return chosen;
   if ((BRANCHES as readonly string[]).includes(accountBranch)) return accountBranch;
   return "Highgate";
 }

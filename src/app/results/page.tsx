@@ -96,7 +96,7 @@ export default async function ResultsPage({
         </main>
       ) : (
         <div className="flex flex-col lg:flex-row">
-          <aside className="border-b border-[#e1e1e1] bg-[#fafafa] lg:min-h-[calc(100vh-56px)] lg:w-[27rem] lg:shrink-0 lg:border-b-0 lg:border-r">
+          <aside className="border-b border-[#e1e1e1] bg-[#fafafa] lg:min-h-[calc(100vh-56px)] lg:w-[21.6rem] lg:shrink-0 lg:border-b-0 lg:border-r">
             <Filters state={viewState} facets={result.facets} branch={branch} locationTotals={locationTotals} />
           </aside>
           <main className="min-w-0 flex-1 px-4 py-4">

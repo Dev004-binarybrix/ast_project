@@ -1,23 +1,20 @@
 import { logoutAction } from "@/lib/actions";
 import type { PublicUser } from "@/lib/types";
-import { BranchPicker } from "./branch-picker";
 import { Logo } from "./logo";
 
 export function StaffHeader({
   user,
-  branch,
   query = "",
-  returnTo = "/search",
 }: {
   user: PublicUser;
-  branch: string;
+  branch?: string;
   query?: string;
   returnTo?: string;
 }) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-4 border-b border-[#e1e1e1] bg-white px-4">
+    <header className="sticky top-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[#e1e1e1] bg-white px-4 py-2 sm:h-14 sm:flex-nowrap sm:gap-4 sm:py-0">
       <Logo href="/search" />
-      <form action="/results" method="get" className="mx-auto flex w-full min-w-0 max-w-[560px] flex-1">
+      <form action="/results" method="get" className="order-last flex w-full min-w-0 sm:order-none sm:mx-auto sm:max-w-[560px] sm:flex-1">
         <label className="sr-only" htmlFor="header-search">Search</label>
         <span className="relative min-w-0 flex-1">
           <svg className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[#616161]" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -36,7 +33,7 @@ export function StaffHeader({
           Search
         </button>
       </form>
-      <BranchPicker branch={branch} returnTo={returnTo} />
+      <p className="ml-auto shrink-0 text-sm text-[#242424] sm:ml-0">{user.branch}</p>
       <div className="flex shrink-0 items-center gap-2">
         <span className="grid h-8 w-8 place-items-center rounded-full bg-[#f0f0f0] text-[#616161]" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 16 16">
