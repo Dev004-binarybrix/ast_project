@@ -3,9 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { listProducts, saveProducts } from "./catalogue";
 import { verifyPassword } from "./password";
+import { parseProductCsv } from "./product-import";
+import { resetSearchIndex } from "./search";
 import { openSession, sealSession } from "./session-token";
 import { BRANCHES } from "./types";
+import type { Product } from "./types";
 import {
   createUser,
   deleteUser,
@@ -19,6 +23,16 @@ import {
 } from "./users";
 
 export type ActionState = { error?: string; ok?: boolean } | null;
+
+export type ImportActionState = {
+  error?: string;
+  ok?: boolean;
+  added?: number;
+  updated?: number;
+  total?: number;
+  replaced?: boolean;
+  issues?: { row: number; message: string }[];
+} | null;
 
 const sessionCookie = {
   httpOnly: true,
@@ -125,4 +139,63 @@ export async function resetPasswordAction(_prev: ActionState, formData: FormData
   }
   revalidatePath("/admin/users");
   return { ok: true };
+}
+
+function mergeProducts(current: Product[], incoming: Product[]) {
+  const next = [...current];
+  const indexBySku = new Map(next.map((product, index) => [product.sku.toLowerCase(), index]));
+  let added = 0;
+  let updated = 0;
+  for (const product of incoming) {
+    const key = product.sku.toLowerCase();
+    const existing = indexBySku.get(key);
+    if (existing === undefined) {
+      indexBySku.set(key, next.length);
+      next.push(product);
+      added += 1;
+    } else {
+      next[existing] = product;
+      updated += 1;
+    }
+  }
+  return { next, added, updated };
+}
+
+export async function importCatalogueAction(_prev: ImportActionState, formData: FormData): Promise<ImportActionState> {
+  await requireAdmin();
+  const file = formData.get("file");
+  const mode = String(formData.get("mode") ?? "merge");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a CSV file to import." };
+  if (file.size > 8 * 1024 * 1024) return { error: "The CSV file must be 8 MB or smaller." };
+  const name = file.name.toLowerCase();
+  if (!name.endsWith(".csv") && file.type !== "text/csv" && file.type !== "application/vnd.ms-excel") {
+    return { error: "Import a CSV file that matches the product template." };
+  }
+
+  const parsed = parseProductCsv(await file.text());
+  if (parsed.issues.length) {
+    return {
+      error: `The file was not imported. Fix ${parsed.issues.length} ${parsed.issues.length === 1 ? "problem" : "problems"} and try again.`,
+      issues: parsed.issues.slice(0, 20),
+    };
+  }
+
+  if (mode === "replace") {
+    saveProducts(parsed.products);
+    resetSearchIndex();
+    revalidatePath("/admin/catalogue");
+    revalidatePath("/search");
+    revalidatePath("/results");
+    revalidatePath("/product", "layout");
+    return { ok: true, replaced: true, added: parsed.products.length, updated: 0, total: parsed.products.length };
+  }
+
+  const merged = mergeProducts(listProducts(), parsed.products);
+  saveProducts(merged.next);
+  resetSearchIndex();
+  revalidatePath("/admin/catalogue");
+  revalidatePath("/search");
+  revalidatePath("/results");
+  revalidatePath("/product", "layout");
+  return { ok: true, replaced: false, added: merged.added, updated: merged.updated, total: merged.next.length };
 }

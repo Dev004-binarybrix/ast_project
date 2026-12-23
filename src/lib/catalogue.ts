@@ -1,3 +1,5 @@
+import { existsSync, statSync } from "fs";
+import { dataFile, readJsonFile, writeJsonFile } from "./data-file";
 import type { Product, StockLocation } from "./types";
 import { STOCK_LOCATIONS } from "./types";
 
@@ -49,6 +51,7 @@ function build(seed: Seed): Product {
     description: `${seed.title} from ${seed.brand}. ${seed.note} Stock is held at Highgate, Kingswinford, Smethwick and Halesowen, with further quantity in the bulk warehouse and on supplier order.`,
     howTo: HOW_TO[seed.category] ?? HOW_TO["Body Parts"],
     specs,
+    images: [],
     stock: stock(seed.qty),
   };
 }
@@ -112,16 +115,49 @@ const SEEDS: Seed[] = [
   { sku: "EL-PAD-SEN", title: "ELTA Brake Pad Wear Sensor", brand: "ELTA", category: "Electrical", color: "", size: "Front", oe: ["EL-BS-F"], qty: [3, 1, 2, 2, 4, 6], note: "Front axle wear sensor with a two-pin plug.", extra: [["Axle", "Front"]] },
 ];
 
-export const PRODUCTS: Product[] = SEEDS.map(build);
+export const SEED_PRODUCTS: Product[] = SEEDS.map(build);
+
+const file = dataFile("products.json");
+let memory: Product[] | null = null;
+let loadedAt = 0;
+
+function fileStamp() {
+  return existsSync(file) ? statSync(file).mtimeMs : 0;
+}
+
+export function defaultHowTo(category: string) {
+  return HOW_TO[category] ?? HOW_TO["Body Parts"];
+}
+
+export function listProducts(): Product[] {
+  const stamp = fileStamp();
+  if (!memory || stamp !== loadedAt) {
+    const stored = readJsonFile<Product[]>(file);
+    if (Array.isArray(stored)) {
+      memory = stored.map((product) => ({ ...product, images: Array.isArray(product.images) ? product.images : [] }));
+    } else {
+      memory = SEED_PRODUCTS;
+      writeJsonFile(file, memory);
+    }
+    loadedAt = fileStamp();
+  }
+  return memory;
+}
+
+export function saveProducts(products: Product[]) {
+  memory = products;
+  writeJsonFile(file, products);
+  loadedAt = fileStamp();
+}
 
 export function getProduct(sku: string) {
   const key = decodeURIComponent(sku).toLowerCase();
-  return PRODUCTS.find((product) => product.sku.toLowerCase() === key) ?? null;
+  return listProducts().find((product) => product.sku.toLowerCase() === key) ?? null;
 }
 
 export function catalogueTokens() {
   const tokens = new Set<string>();
-  for (const product of PRODUCTS) {
+  for (const product of listProducts()) {
     const blob = [product.title, product.brand, product.category, product.sku, product.color, product.size, ...product.oeNumbers].join(" ");
     for (const token of blob.toLowerCase().split(/[^a-z0-9]+/)) {
       if (token.length > 2) tokens.add(token);

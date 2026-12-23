@@ -1,26 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import { ProductVisual } from "./product-visual";
+import { ProductPhoto } from "./product-visual";
 
-const FRAMES = [0, 1, 2, 3, 4, 5];
+const PLACEHOLDER_FRAMES = [0, 1, 2, 3, 4, 5];
 
 export function ProductGallery({
   title,
   brand,
   category,
+  images = [],
 }: {
   title: string;
   brand: string;
   category: string;
+  images?: string[];
 }) {
+  const photos = images.filter(Boolean);
+  const frames = photos.length ? photos : PLACEHOLDER_FRAMES;
   const [frame, setFrame] = useState(0);
   const [zoom, setZoom] = useState(false);
+  const current = photos[frame] ?? photos[0];
 
   return (
     <div>
       <div className="relative overflow-hidden rounded-[4px] border border-[#ececec] bg-[#f7f7f7]">
-        <ProductVisual title={title} brand={brand} category={category} frame={frame} className="h-[340px] w-full" />
+        <ProductPhoto src={current} title={title} brand={brand} category={category} frame={typeof frames[frame] === "number" ? frame : 0} className="h-[340px] w-full" />
         <span className="absolute left-3 top-3 rounded-[2px] bg-[#2b2b2b] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
           {brand}
         </span>
@@ -32,34 +37,45 @@ export function ProductGallery({
         >
           <ZoomIcon />
         </button>
-        <button
-          type="button"
-          className="absolute left-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center text-xl text-[#616161]"
-          aria-label="Previous image"
-          onClick={() => setFrame((value) => (value + FRAMES.length - 1) % FRAMES.length)}
-        >
-          ‹
-        </button>
-        <button
-          type="button"
-          className="absolute right-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center text-xl text-[#616161]"
-          aria-label="Next image"
-          onClick={() => setFrame((value) => (value + 1) % FRAMES.length)}
-        >
-          ›
-        </button>
+        {frames.length > 1 ? (
+          <>
+            <button
+              type="button"
+              className="absolute left-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center text-xl text-[#616161]"
+              aria-label="Previous image"
+              onClick={() => setFrame((value) => (value + frames.length - 1) % frames.length)}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="absolute right-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center text-xl text-[#616161]"
+              aria-label="Next image"
+              onClick={() => setFrame((value) => (value + 1) % frames.length)}
+            >
+              ›
+            </button>
+          </>
+        ) : null}
       </div>
-      <div className="mt-2 grid grid-cols-6 gap-2">
-        {FRAMES.map((index) => (
+      <div className={`mt-2 grid gap-2 ${frames.length > 4 ? "grid-cols-6" : "grid-cols-4"}`}>
+        {frames.map((item, index) => (
           <button
-            key={index}
+            key={`${item}-${index}`}
             type="button"
             aria-label={`Show image ${index + 1}`}
             aria-pressed={frame === index}
             className={`overflow-hidden rounded-[3px] border bg-[#f7f7f7] ${frame === index ? "border-[#242424]" : "border-[#e1e1e1]"}`}
             onClick={() => setFrame(index)}
           >
-            <ProductVisual title={title} brand={brand} category={category} frame={index} className="h-14 w-full" />
+            <ProductPhoto
+              src={photos[index]}
+              title={title}
+              brand={brand}
+              category={category}
+              frame={index}
+              className="h-14 w-full"
+            />
           </button>
         ))}
       </div>
@@ -69,7 +85,7 @@ export function ProductGallery({
             Close
           </button>
           <div className="w-full max-w-3xl overflow-hidden rounded-[4px] bg-white shadow-xl">
-            <ProductVisual title={title} brand={brand} category={category} frame={frame} className="h-[70vh] w-full" />
+            <ProductPhoto src={current} title={title} brand={brand} category={category} frame={frame} className="h-[70vh] w-full" />
           </div>
         </div>
       ) : null}

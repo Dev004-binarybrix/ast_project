@@ -8,6 +8,7 @@ import { Logo } from "./logo";
 
 const NAV = [
   { href: "/admin/users", label: "Users", icon: "users" },
+  { href: "/admin/catalogue", label: "Catalogue", icon: "catalogue" },
   { href: "/admin/search-log", label: "Search log", icon: "log" },
 ] as const;
 
@@ -70,6 +71,14 @@ function NavIcon({ name }: { name: string }) {
       <svg {...common}>
         <rect x="2" y="2" width="12" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
         <path d="M5 6h6M5 8.5h6M5 11h3" stroke="currentColor" strokeWidth="1.3" />
+      </svg>
+    );
+  }
+  if (name === "catalogue") {
+    return (
+      <svg {...common}>
+        <rect x="2.5" y="3" width="11" height="10" rx="1.4" fill="none" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M5 6h6M5 8.5h6M5 11h4" stroke="currentColor" strokeWidth="1.3" />
       </svg>
     );
   }

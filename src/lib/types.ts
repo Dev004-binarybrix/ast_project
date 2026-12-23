@@ -39,6 +39,7 @@ export type Product = {
   description: string;
   howTo: string;
   specs: Spec[];
+  images: string[];
   stock: Record<StockLocation, number>;
 };
 

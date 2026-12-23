@@ -54,7 +54,7 @@ export default async function ProductPage({
         </nav>
 
         <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
-          <ProductGallery title={product.title} brand={product.brand} category={product.category} />
+          <ProductGallery title={product.title} brand={product.brand} category={product.category} images={product.images} />
 
           <section>
             <p className="text-xs font-semibold uppercase tracking-wide text-[#8a8a8a]">{product.brand}</p>

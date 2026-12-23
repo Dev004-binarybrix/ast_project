@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CATEGORY_TONES } from "@/lib/constants";
 
 const FRAMES = ["front", "angle", "detail", "side"] as const;
@@ -46,27 +46,66 @@ export function ProductVisual({
   );
 }
 
+export function ProductPhoto({
+  src,
+  title,
+  brand,
+  category,
+  frame = 0,
+  className = "",
+}: {
+  src?: string;
+  title: string;
+  brand: string;
+  category: string;
+  frame?: number;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+  if (!src || failed) {
+    return <ProductVisual title={title} brand={brand} category={category} frame={frame} className={className} />;
+  }
+  return (
+    // Product images come from imported URLs or files, so a plain img is used.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={`${brand} ${title}`}
+      className={`${className} object-contain bg-[#f7f7f7]`}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export function ProductMedia({
   title,
   brand,
   category,
+  images = [],
   size = "card",
   href,
 }: {
   title: string;
   brand: string;
   category: string;
+  images?: string[];
   size?: "card" | "row" | "hero";
   href?: string;
 }) {
+  const photos = images.filter(Boolean);
+  const frames = photos.length ? photos : FRAMES;
   const [frame, setFrame] = useState(0);
   const [zoom, setZoom] = useState(false);
   const height = size === "hero" ? "h-[360px]" : size === "row" ? "h-20 w-28" : "h-44";
+  const current = photos[frame] ?? photos[0];
 
   return (
     <>
       <div className={`relative overflow-hidden bg-[#f3f3f3] ${size === "row" ? "shrink-0 rounded-[4px]" : ""}`}>
-        <ProductVisual title={title} brand={brand} category={category} frame={frame} className={`${height} w-full object-cover`} />
+        <ProductPhoto src={current} title={title} brand={brand} category={category} frame={frame} className={`${height} w-full`} />
         {href ? <Link href={href} className="absolute inset-0 z-[1]" aria-label={title} /> : null}
         {size !== "row" ? (
           <>
@@ -86,13 +125,13 @@ export function ProductMedia({
                 type="button"
                 className="relative z-10 grid h-5 w-5 place-items-center text-sm text-[#242424]"
                 aria-label="Previous image"
-                onClick={() => setFrame((value) => (value + FRAMES.length - 1) % FRAMES.length)}
+                onClick={() => setFrame((value) => (value + frames.length - 1) % frames.length)}
               >
                 ‹
               </button>
-              {FRAMES.map((name, index) => (
+              {frames.map((name, index) => (
                 <button
-                  key={name}
+                  key={`${name}-${index}`}
                   type="button"
                   aria-label={`Image ${index + 1}`}
                   className={`relative z-10 h-1.5 w-1.5 rounded-full ${index === frame ? "bg-[#242424]" : "bg-[#c8c8c8]"}`}
@@ -103,7 +142,7 @@ export function ProductMedia({
                 type="button"
                 className="relative z-10 grid h-5 w-5 place-items-center text-sm text-[#242424]"
                 aria-label="Next image"
-                onClick={() => setFrame((value) => (value + 1) % FRAMES.length)}
+                onClick={() => setFrame((value) => (value + 1) % frames.length)}
               >
                 ›
               </button>
@@ -119,7 +158,7 @@ export function ProductMedia({
             Close
           </button>
           <div className="w-full max-w-3xl overflow-hidden rounded-[4px] bg-white shadow-xl">
-            <ProductVisual title={title} brand={brand} category={category} frame={frame} className="h-[70vh] w-full" />
+            <ProductPhoto src={current} title={title} brand={brand} category={category} frame={frame} className="h-[70vh] w-full" />
           </div>
         </div>
       ) : null}

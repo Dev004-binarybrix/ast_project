@@ -142,6 +142,7 @@ export default async function ResultsPage({
                     title={product.title}
                     brand={product.brand}
                     category={product.category}
+                    images={product.images}
                     stock={product.stock}
                     branch={branch}
                     href={productHref(product.sku, returnTo)}
@@ -157,6 +158,7 @@ export default async function ResultsPage({
                     title={product.title}
                     brand={product.brand}
                     category={product.category}
+                    images={product.images}
                     stock={product.stock}
                     branch={branch}
                     href={productHref(product.sku, returnTo)}

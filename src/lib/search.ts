@@ -1,4 +1,4 @@
-import { PRODUCTS, catalogueTokens } from "./catalogue";
+import { catalogueTokens, listProducts } from "./catalogue";
 import { availabilityOrder } from "./locations";
 import type { Product, StockLocation } from "./types";
 
@@ -154,7 +154,7 @@ function facetValues(products: Product[], pick: (product: Product) => string, se
 export function searchCatalogue(query: string, filters: Filters, branch: string, sort: string) {
   const trimmed = query.trim();
   const browsing = !trimmed;
-  const scored = PRODUCTS.map((product) => ({ product, score: browsing ? { exact: 1, relaxed: 1 } : scoreProduct(product, trimmed) }));
+  const scored = listProducts().map((product) => ({ product, score: browsing ? { exact: 1, relaxed: 1 } : scoreProduct(product, trimmed) }));
   const anyExact = scored.some((item) => item.score.exact > 0);
   const relaxed = !browsing && !anyExact && scored.some((item) => item.score.relaxed > 0);
   const hits: SearchHit[] = scored
@@ -198,6 +198,10 @@ function compareHits(a: SearchHit, b: SearchHit, sort: string) {
 }
 
 let dictionary: string[] | null = null;
+
+export function resetSearchIndex() {
+  dictionary = null;
+}
 
 const DIFFERENT_PARTS = new Set(["towbar:towball", "towball:towbar"]);
 const MISSPELLINGS = new Set(["headlght", "alternater"]);

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StaffHeader } from "@/components/staff-header";
-import { PRODUCTS } from "@/lib/catalogue";
+import { listProducts } from "@/lib/catalogue";
 import { CATEGORY_TONES } from "@/lib/constants";
 import { getCurrentUser, getWorkingBranch, recentSearches } from "@/lib/current";
 
@@ -12,9 +12,10 @@ export default async function SearchHomePage() {
   const branch = await getWorkingBranch(user.branch);
   const recent = await recentSearches();
   const first = user.name.split(" ")[0];
+  const products = listProducts();
   const categories = Object.keys(CATEGORY_TONES).map((name) => ({
     name,
-    count: PRODUCTS.filter((product) => product.category === name).length,
+    count: products.filter((product) => product.category === name).length,
     tone: CATEGORY_TONES[name],
   }));
 
