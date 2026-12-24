@@ -81,18 +81,63 @@ function fuzzyLimit(token: string) {
   return 0;
 }
 
+function productFields(product: Product) {
+  return [
+    product.title,
+    product.brand,
+    product.category,
+    product.subCategory,
+    product.color,
+    product.size,
+    product.description,
+    product.howTo,
+    product.sku,
+    ...product.oeNumbers,
+    ...product.specs.flatMap((spec) => [spec.label, spec.value]),
+  ];
+}
+
+function tokenForms(token: string) {
+  const forms = new Set([token]);
+  if (token.endsWith("s") && token.length > 3) forms.add(token.slice(0, -1));
+  else forms.add(`${token}s`);
+  return forms;
+}
+
+function tokenInProduct(product: Product, token: string) {
+  const haystack = new Set(words(productFields(product).join(" ")));
+  for (const form of tokenForms(token)) {
+    if (haystack.has(form)) return true;
+  }
+  const compactToken = compact(token);
+  if (!compactToken) return false;
+  return [product.sku, ...product.oeNumbers].some((part) => compact(part).includes(compactToken));
+}
+
+function tokenRelaxedInProduct(product: Product, token: string, haystack: string[]) {
+  if (tokenInProduct(product, token)) return true;
+  const wordsInProduct = new Set(haystack);
+  for (const form of expand(token).slice(1)) {
+    if (wordsInProduct.has(form) || product.brand.toLowerCase() === form) return true;
+  }
+  const limit = fuzzyLimit(token);
+  if (limit <= 0) return false;
+  return haystack.some((word) => word !== token && Math.abs(word.length - token.length) <= limit && levenshtein(word, token) <= limit);
+}
+
 type Score = { exact: number; relaxed: number };
 
 function scoreProduct(product: Product, query: string): Score {
   const queryTokens = words(query);
   const queryCompact = compact(query);
   const titleTokens = words(product.title);
-  const haystack = words([product.title, product.brand, product.category, product.subCategory, product.color, product.size, product.description, product.sku, ...product.oeNumbers].join(" "));
+  const haystack = words(productFields(product).join(" "));
   const partNumbers = [product.sku, ...product.oeNumbers].map(compact);
+  const skuQueryMatch = queryCompact.length >= 2 && partNumbers.some((part) => part.includes(queryCompact));
   let exact = 0;
   let relaxed = 0;
 
-  if (queryCompact.length >= 2 && partNumbers.some((part) => part.includes(queryCompact))) {
+  if (skuQueryMatch) {
     exact += queryCompact.length >= 4 ? 140 : 80;
   }
 
@@ -103,7 +148,7 @@ function scoreProduct(product: Product, query: string): Score {
     }
     if (product.brand.toLowerCase() === token) exact += 40;
     if (titleTokens.includes(token)) exact += 34;
-    else if (haystack.includes(token)) exact += 16;
+    else if (haystack.includes(token) || tokenInProduct(product, token)) exact += 16;
     if (product.category.toLowerCase().includes(token) || product.subCategory.toLowerCase().includes(token)) exact += 18;
 
     for (const form of forms.slice(1)) {
@@ -119,7 +164,11 @@ function scoreProduct(product: Product, query: string): Score {
     }
   }
 
+  const allExact = skuQueryMatch || (queryTokens.length > 0 && queryTokens.every((token) => tokenInProduct(product, token)));
+  const allRelaxed = allExact || (queryTokens.length > 0 && queryTokens.every((token) => tokenRelaxedInProduct(product, token, haystack)));
+  if (!allExact) exact = 0;
   relaxed += exact;
+  if (!allRelaxed) relaxed = 0;
   return { exact, relaxed };
 }
 
