@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ProductPhoto } from "./product-visual";
+import { ImageLightbox } from "./image-lightbox";
+import { ProductPhoto } from "./product-photo";
 
 const PLACEHOLDER_FRAMES = [0, 1, 2, 3, 4, 5];
 
@@ -24,19 +25,18 @@ export function ProductGallery({
 
   return (
     <div>
-      <div className="relative overflow-hidden rounded-[4px] border border-[#ececec] bg-[#f7f7f7]">
-        <ProductPhoto src={current} title={title} brand={brand} category={category} frame={typeof frames[frame] === "number" ? frame : 0} className="h-[340px] w-full" />
-        <span className="absolute left-3 top-3 rounded-[2px] bg-[#2b2b2b] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
-          {brand}
-        </span>
+      <div className="relative overflow-hidden rounded-[8px] border border-[#e6e6e6] bg-white">
         <button
           type="button"
-          className="absolute right-3 top-3 z-10 grid h-7 w-7 place-items-center rounded-full bg-white shadow-sm"
-          aria-label="Zoom image"
+          className="block w-full cursor-zoom-in"
+          aria-label={`View images for ${title}`}
           onClick={() => setZoom(true)}
         >
-          <ZoomIcon />
+          <ProductPhoto src={current} title={title} brand={brand} category={category} frame={typeof frames[frame] === "number" ? frame : 0} className="h-[380px] w-full bg-white" />
         </button>
+        <span className="pointer-events-none absolute left-3 top-3 rounded-[2px] bg-[#2b2b2b] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+          {brand}
+        </span>
         {frames.length > 1 ? (
           <>
             <button
@@ -57,6 +57,19 @@ export function ProductGallery({
             </button>
           </>
         ) : null}
+        <button
+          type="button"
+          className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 rounded-[6px] border border-[#d8d8d8] bg-white px-2 py-1 text-xs font-medium text-[#0f4c81] shadow-sm hover:bg-[#f8f8f8]"
+          aria-label={`Click to enlarge images for ${title}`}
+          onClick={() => setZoom(true)}
+        >
+          <svg viewBox="0 0 20 20" className="h-3 w-3" aria-hidden="true">
+            <circle cx="8.5" cy="8.5" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.6" />
+            <path d="M12.4 12.4 17 17" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            <path d="M8.5 6.2v4.6M6.2 8.5h4.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+          <span className="text-xs leading-4">Click to enlarge</span>
+        </button>
       </div>
       <div className={`mt-2 grid gap-2 ${frames.length > 6 ? "grid-cols-4 sm:grid-cols-8" : frames.length > 4 ? "grid-cols-6" : "grid-cols-4"}`}>
         {frames.map((item, index) => (
@@ -80,24 +93,17 @@ export function ProductGallery({
         ))}
       </div>
       {zoom ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/55 p-6" role="dialog" aria-modal="true" aria-label="Image zoom">
-          <button type="button" className="absolute right-5 top-5 rounded-[4px] bg-white px-3 py-1.5 text-sm" onClick={() => setZoom(false)}>
-            Close
-          </button>
-          <div className="w-full max-w-3xl overflow-hidden rounded-[4px] bg-white shadow-xl">
-            <ProductPhoto src={current} title={title} brand={brand} category={category} frame={frame} className="h-[70vh] w-full" />
-          </div>
-        </div>
+        <ImageLightbox
+          title={title}
+          brand={brand}
+          category={category}
+          photos={photos}
+          count={frames.length}
+          frame={frame}
+          onFrameChange={setFrame}
+          onClose={() => setZoom(false)}
+        />
       ) : null}
     </div>
-  );
-}
-
-function ZoomIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="7" cy="7" r="4.25" fill="none" stroke="#242424" strokeWidth="1.4" />
-      <path d="M10.2 10.2L13 13" stroke="#242424" strokeWidth="1.4" strokeLinecap="round" />
-    </svg>
   );
 }

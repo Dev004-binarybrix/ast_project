@@ -1,3 +1,4 @@
+import { PAGE_SIZE, PAGE_SIZE_OPTIONS } from "./constants";
 import type { CategoryFacet, Filters } from "./search";
 import {
   categoryFullySelected,
@@ -11,6 +12,7 @@ export type SearchState = Filters & {
   sort: string;
   view: "grid" | "list";
   page: number;
+  perPage: number;
   browse: boolean;
 };
 
@@ -23,6 +25,10 @@ export function parseSearchState(raw: Record<string, string | string[] | undefin
   const view = raw.view === "list" ? "list" : "grid";
   const sort = ["relevance", "name", "sku", "stock"].includes(String(raw.sort)) ? String(raw.sort) : "relevance";
   const page = Math.max(1, Number.parseInt(String(raw.page ?? "1"), 10) || 1);
+  const requestedPerPage = Number.parseInt(String(raw.perPage ?? PAGE_SIZE), 10);
+  const perPage = PAGE_SIZE_OPTIONS.includes(requestedPerPage as (typeof PAGE_SIZE_OPTIONS)[number])
+    ? requestedPerPage
+    : PAGE_SIZE;
   return {
     q: typeof raw.q === "string" ? raw.q : "",
     brand: many(raw.brand),
@@ -34,6 +40,7 @@ export function parseSearchState(raw: Record<string, string | string[] | undefin
     sort,
     view,
     page,
+    perPage,
     browse: raw.browse === "1",
   };
 }
@@ -52,6 +59,7 @@ export function hrefFor(state: SearchState, patch: Partial<SearchState> = {}) {
   }
   if (next.sort !== "relevance") params.set("sort", next.sort);
   if (next.view === "list") params.set("view", "list");
+  if (next.perPage !== PAGE_SIZE) params.set("perPage", String(next.perPage));
   if (next.page > 1) params.set("page", String(next.page));
   const query = params.toString();
   return query ? `/results?${query}` : "/results";

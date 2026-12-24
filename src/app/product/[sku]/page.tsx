@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CopyButton } from "@/components/copy-button";
 import { ProductGallery } from "@/components/product-gallery";
+import { SkuCopy } from "@/components/sku-copy";
 import { RichText } from "@/components/rich-text";
 import { StaffHeader } from "@/components/staff-header";
 import { getProduct } from "@/lib/catalogue";
@@ -62,8 +63,7 @@ export default async function ProductPage({
             <h1 className="mt-1 text-[28px] font-semibold leading-tight text-[#242424]">{product.title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#424242]">
               <span>SKU / Part number</span>
-              <span className="font-semibold text-[#242424]">{product.sku}</span>
-              <CopyButton value={product.sku} />
+              <SkuCopy sku={product.sku} />
             </div>
             <p className="mt-2 text-sm text-[#616161]">
               Category: {product.category}

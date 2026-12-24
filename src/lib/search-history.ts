@@ -41,7 +41,7 @@ export async function listRecentSearches(userId: string) {
     if (seen.has(key)) continue;
     seen.add(key);
     recent.push(row.query);
-    if (recent.length === 6) break;
+    if (recent.length === 20) break;
   }
   return recent;
 }

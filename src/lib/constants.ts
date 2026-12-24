@@ -1,5 +1,6 @@
 export const DEMO_PASSWORD = "Password1";
 export const PAGE_SIZE = 12;
+export const PAGE_SIZE_OPTIONS = [12, 24, 48, 96] as const;
 
 export const CATEGORY_TONES: Record<string, { from: string; to: string; ink: string }> = {
   "Body Parts": { from: "#d6e8f8", to: "#8eb6dc", ink: "#0f3b66" },

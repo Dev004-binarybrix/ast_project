@@ -4,9 +4,10 @@ import { Filters } from "@/components/filters";
 import { Pagination } from "@/components/pagination";
 import { ProductCard } from "@/components/product-card";
 import { ProductRow } from "@/components/product-row";
+import { PerPageSelect } from "@/components/per-page-select";
 import { SortSelect } from "@/components/sort-select";
 import { StaffHeader } from "@/components/staff-header";
-import { PAGE_SIZE } from "@/lib/constants";
+import { PAGE_SIZE_OPTIONS } from "@/lib/constants";
 import { getCurrentUser, getWorkingBranch } from "@/lib/current";
 import { subcategoryLabel } from "@/lib/category-tree";
 import { hrefFor, parseSearchState } from "@/lib/query";
@@ -35,10 +36,10 @@ export default async function ResultsPage({
     await logMiss({ query: state.q.trim(), userId: user.id, userName: user.name, branch });
   }
 
-  const pages = Math.max(1, Math.ceil(result.total / PAGE_SIZE));
+  const pages = Math.max(1, Math.ceil(result.total / state.perPage));
   const page = Math.min(state.page, pages);
   const viewState = { ...state, page };
-  const slice = result.hits.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const slice = result.hits.slice((page - 1) * state.perPage, page * state.perPage);
   const returnTo = hrefFor(viewState);
   const suggestions = result.unfilteredTotal === 0 ? await closestTerm(state.q) : [];
   const sorts = [
@@ -47,8 +48,8 @@ export default async function ResultsPage({
     ["sku", "Sort by: Part number"],
     ["stock", "Sort by: Stock"],
   ] as const;
-  const from = result.total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(page * PAGE_SIZE, result.total);
+  const from = result.total === 0 ? 0 : (page - 1) * state.perPage + 1;
+  const to = Math.min(page * state.perPage, result.total);
   const chips = [
     ...state.brand.map((value) => ({ label: `Brand: ${value}`, href: hrefFor(viewState, { brand: state.brand.filter((item) => item !== value), page: 1 }) })),
     ...state.category.map((value) => ({ label: `Category: ${value}`, href: hrefFor(viewState, { category: state.category.filter((item) => item !== value), page: 1 }) })),
@@ -96,7 +97,7 @@ export default async function ResultsPage({
         </main>
       ) : (
         <div className="flex flex-col lg:flex-row">
-          <aside className="border-b border-[#e1e1e1] bg-[#fafafa] lg:min-h-[calc(100vh-56px)] lg:w-[21.6rem] lg:shrink-0 lg:border-b-0 lg:border-r">
+          <aside className="border-b border-[#e1e1e1] bg-[#fafafa] lg:sticky lg:top-14 lg:max-h-[calc(100vh-3.5rem)] lg:w-[19.5rem] lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
             <Filters state={viewState} facets={result.facets} branch={branch} locationTotals={locationTotals} />
           </aside>
           <main className="min-w-0 flex-1 px-4 py-4">
@@ -120,7 +121,14 @@ export default async function ResultsPage({
                   </div>
                 ) : null}
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <PerPageSelect
+                  value={state.perPage}
+                  options={PAGE_SIZE_OPTIONS.map((value) => ({
+                    value,
+                    href: hrefFor(viewState, { perPage: value, page: 1 }),
+                  }))}
+                />
                 <SortSelect
                   value={state.sort}
                   options={sorts.map(([value, label]) => ({ value, label, href: hrefFor(viewState, { sort: value, page: 1 }) }))}
