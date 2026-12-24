@@ -71,7 +71,7 @@ export function ProductPhoto({
     <img
       src={src}
       alt={`${brand} ${title}`}
-      className={`${className} object-contain ${/\bbg-/.test(className) ? "" : "bg-[#f7f7f7]"}`}
+      className={`${className} object-contain object-center ${/\bbg-/.test(className) ? "" : "bg-[#f7f7f7]"}`}
       onError={() => setFailed(true)}
     />
   );

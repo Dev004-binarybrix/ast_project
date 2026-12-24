@@ -49,7 +49,8 @@ async function createSchema() {
         branch text NOT NULL,
         enabled boolean NOT NULL DEFAULT true,
         last_sign_in text,
-        created_at text NOT NULL
+        created_at text NOT NULL,
+        per_page integer NOT NULL DEFAULT 12
       );
       CREATE TABLE IF NOT EXISTS search_logs (
         id text PRIMARY KEY,
@@ -70,6 +71,7 @@ async function createSchema() {
       CREATE INDEX IF NOT EXISTS products_brand_idx ON products (brand);
       CREATE INDEX IF NOT EXISTS search_logs_created_idx ON search_logs (created_at DESC);
       CREATE INDEX IF NOT EXISTS search_history_user_idx ON search_history (user_id, created_at DESC);
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS per_page integer NOT NULL DEFAULT 12;
     `);
     await client.query("COMMIT");
   } catch (error) {

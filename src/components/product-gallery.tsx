@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CarouselArrow } from "./carousel-arrow";
 import { ImageLightbox } from "./image-lightbox";
 import { ProductPhoto } from "./product-photo";
 
@@ -39,22 +40,16 @@ export function ProductGallery({
         </span>
         {frames.length > 1 ? (
           <>
-            <button
-              type="button"
-              className="absolute left-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center text-xl text-[#616161]"
-              aria-label="Previous image"
+            <CarouselArrow
+              direction="prev"
+              className="absolute left-3 top-1/2 z-10 -translate-y-1/2"
               onClick={() => setFrame((value) => (value + frames.length - 1) % frames.length)}
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              className="absolute right-2 top-1/2 z-10 grid h-8 w-8 -translate-y-1/2 place-items-center text-xl text-[#616161]"
-              aria-label="Next image"
+            />
+            <CarouselArrow
+              direction="next"
+              className="absolute right-3 top-1/2 z-10 -translate-y-1/2"
               onClick={() => setFrame((value) => (value + 1) % frames.length)}
-            >
-              ›
-            </button>
+            />
           </>
         ) : null}
         <button

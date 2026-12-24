@@ -38,6 +38,7 @@ export const users = pgTable("users", {
   enabled: boolean("enabled").notNull().default(true),
   lastSignIn: text("last_sign_in"),
   createdAt: text("created_at").notNull(),
+  perPage: integer("per_page").notNull().default(12),
 });
 
 export const searchLogs = pgTable("search_logs", {

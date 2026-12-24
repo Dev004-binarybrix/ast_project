@@ -27,7 +27,7 @@ export function ProductCard({
 }) {
   return (
     <article className="relative flex flex-col overflow-visible rounded-[4px] border border-[#ececec] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-      <ProductMedia title={title} brand={brand} category={category} images={images} />
+      <ProductMedia title={title} brand={brand} category={category} images={images} href={href} />
       <div className="flex flex-1 flex-col gap-1.5 px-3 py-2.5">
         <Link href={href} className="line-clamp-2 text-sm font-semibold leading-5 text-[#242424] hover:text-[#0f6cbd]">
           {title}

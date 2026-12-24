@@ -10,7 +10,7 @@ export function SortSelect({ value, options }: { value: string; options: { value
       <select
         value={value}
         aria-label="Sort results"
-        className="h-8 rounded-[4px] border border-[#d1d1d1] bg-white px-2 text-sm text-[#242424]"
+        className="select-compact h-8 rounded-[4px] border border-[#d1d1d1] bg-white text-sm text-[#242424]"
         onChange={(event) => {
           const href = options.find((option) => option.value === event.target.value)?.href;
           if (href) router.push(href);

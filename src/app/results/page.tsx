@@ -9,6 +9,7 @@ import { SortSelect } from "@/components/sort-select";
 import { StaffHeader } from "@/components/staff-header";
 import { PAGE_SIZE_OPTIONS } from "@/lib/constants";
 import { getCurrentUser, getWorkingBranch } from "@/lib/current";
+import { getUserPerPage, setUserPerPage } from "@/lib/users";
 import { subcategoryLabel } from "@/lib/category-tree";
 import { hrefFor, parseSearchState } from "@/lib/query";
 import { availabilityOrder } from "@/lib/locations";
@@ -25,7 +26,12 @@ export default async function ResultsPage({
   if (!user) redirect("/login");
   if (user.role === "admin") redirect("/admin/users");
 
-  const state = parseSearchState(await searchParams);
+  const raw = await searchParams;
+  const savedPerPage = await getUserPerPage(user.id);
+  const state = parseSearchState(raw, savedPerPage);
+  if (raw.perPage != null && state.perPage !== savedPerPage) {
+    await setUserPerPage(user.id, state.perPage);
+  }
   const hasScope = Boolean(state.q.trim()) || state.browse || state.category.length || state.subcategory.length || state.brand.length;
   if (!hasScope) redirect("/search");
 

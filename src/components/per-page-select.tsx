@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { savePerPageAction } from "@/lib/actions";
 
 export function PerPageSelect({
   value,
@@ -16,10 +17,15 @@ export function PerPageSelect({
       <select
         value={value}
         aria-label="Results per page"
-        className="h-8 rounded-[4px] border border-[#d1d1d1] bg-white px-2 text-sm text-[#242424]"
+        className="select-compact h-8 rounded-[4px] border border-[#d1d1d1] bg-white text-sm text-[#242424]"
         onChange={(event) => {
-          const href = options.find((option) => option.value === Number(event.target.value))?.href;
-          if (href) router.push(href);
+          const next = Number(event.target.value);
+          const href = options.find((option) => option.value === next)?.href;
+          if (!href) return;
+          void savePerPageAction(next).then(() => {
+            router.push(href);
+            router.refresh();
+          });
         }}
       >
         {options.map((option) => (

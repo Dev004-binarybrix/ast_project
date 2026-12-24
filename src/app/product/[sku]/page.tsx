@@ -37,7 +37,7 @@ export default async function ProductPage({
   return (
     <div className="min-h-screen bg-white">
       <StaffHeader user={user} branch={branch} query={query} returnTo={back} />
-      <main className="mx-auto max-w-[1120px] px-5 py-4">
+      <main className="mx-auto max-w-[1120px] px-5 pb-16 pt-4">
         <nav aria-label="Breadcrumb" className="mb-4 flex flex-wrap items-center gap-1.5 text-sm text-[#616161]">
           <Link href="/search" className="text-[#0f6cbd] hover:underline">Search</Link>
           {query ? (
@@ -137,7 +137,7 @@ export default async function ProductPage({
               ))}
             </dl>
           </Accordion>
-          <Accordion title="How-to Guide">
+          <Accordion title="How-to Guide" open>
             <RichText text={product.howTo} />
           </Accordion>
         </section>

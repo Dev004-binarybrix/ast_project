@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { existsSync } from "fs";
-import { DEMO_PASSWORD } from "./constants";
+import { DEMO_PASSWORD, PAGE_SIZE, PAGE_SIZE_OPTIONS } from "./constants";
 import { dataFile, readJsonFile } from "./data-file";
 import { getDb } from "./db";
 import { ensureStockSchema } from "./db/ensure";
@@ -117,6 +117,22 @@ export async function getUserByUsername(username: string) {
 export async function touchSignIn(id: string) {
   await readyUsers();
   await getDb().update(usersTable).set({ lastSignIn: new Date().toISOString() }).where(eq(usersTable.id, id));
+}
+
+export function isPageSize(value: number): value is (typeof PAGE_SIZE_OPTIONS)[number] {
+  return PAGE_SIZE_OPTIONS.includes(value as (typeof PAGE_SIZE_OPTIONS)[number]);
+}
+
+export async function getUserPerPage(id: string) {
+  await readyUsers();
+  const [row] = await getDb().select({ perPage: usersTable.perPage }).from(usersTable).where(eq(usersTable.id, id)).limit(1);
+  return row && isPageSize(row.perPage) ? row.perPage : PAGE_SIZE;
+}
+
+export async function setUserPerPage(id: string, perPage: number) {
+  if (!isPageSize(perPage)) return;
+  await readyUsers();
+  await getDb().update(usersTable).set({ perPage }).where(eq(usersTable.id, id));
 }
 
 export function isRole(value: string): value is Role {

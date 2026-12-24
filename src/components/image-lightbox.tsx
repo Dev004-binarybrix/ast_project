@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { CarouselArrow } from "./carousel-arrow";
 import { ProductPhoto } from "./product-photo";
 
 export function ImageLightbox({
@@ -43,7 +44,7 @@ export function ImageLightbox({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-black/90 p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex flex-col bg-[#111] p-3 sm:p-6"
       role="dialog"
       aria-modal="true"
       aria-label={`${brand} ${title} images`}
@@ -59,36 +60,32 @@ export function ImageLightbox({
         </button>
       </div>
       <div className="relative flex min-h-0 flex-1 items-center justify-center" onClick={(event) => event.stopPropagation()}>
-        {total > 1 ? (
-          <button
-            type="button"
-            className="absolute left-0 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-2xl text-[#242424] shadow-sm sm:left-2"
-            aria-label="Previous image"
-            onClick={() => onFrameChange((frame + total - 1) % total)}
-          >
-            ‹
-          </button>
-        ) : null}
-        <div className="w-full max-w-4xl overflow-hidden rounded-[4px] bg-white shadow-xl">
-          <ProductPhoto
-            src={current}
-            title={title}
-            brand={brand}
-            category={category}
-            frame={frame}
-            className="h-[min(62vh,560px)] w-full"
-          />
+        <div className="relative w-full max-w-4xl">
+          {total > 1 ? (
+            <CarouselArrow
+              direction="prev"
+              className="absolute left-3 top-1/2 z-10 -translate-y-1/2"
+              onClick={() => onFrameChange((frame + total - 1) % total)}
+            />
+          ) : null}
+          <div className="overflow-hidden rounded-[4px] bg-white shadow-xl">
+            <ProductPhoto
+              src={current}
+              title={title}
+              brand={brand}
+              category={category}
+              frame={frame}
+              className="h-[min(62vh,560px)] w-full"
+            />
+          </div>
+          {total > 1 ? (
+            <CarouselArrow
+              direction="next"
+              className="absolute right-3 top-1/2 z-10 -translate-y-1/2"
+              onClick={() => onFrameChange((frame + 1) % total)}
+            />
+          ) : null}
         </div>
-        {total > 1 ? (
-          <button
-            type="button"
-            className="absolute right-0 z-10 grid h-11 w-11 place-items-center rounded-full bg-white/95 text-2xl text-[#242424] shadow-sm sm:right-2"
-            aria-label="Next image"
-            onClick={() => onFrameChange((frame + 1) % total)}
-          >
-            ›
-          </button>
-        ) : null}
       </div>
       {total > 1 ? (
         <div className="mt-3 flex justify-center gap-2 overflow-x-auto pb-1" onClick={(event) => event.stopPropagation()}>

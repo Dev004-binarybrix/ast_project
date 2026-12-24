@@ -104,14 +104,63 @@ function tokenForms(token: string) {
   return forms;
 }
 
-function tokenInProduct(product: Product, token: string) {
-  const haystack = new Set(words(productFields(product).join(" ")));
+function tokenInText(text: string, token: string) {
+  const haystack = new Set(words(text));
   for (const form of tokenForms(token)) {
     if (haystack.has(form)) return true;
   }
+  return false;
+}
+
+function tokenInProduct(product: Product, token: string) {
+  if (productFields(product).some((field) => tokenInText(field, token))) return true;
   const compactToken = compact(token);
   if (!compactToken) return false;
   return [product.sku, ...product.oeNumbers].some((part) => compact(part).includes(compactToken));
+}
+
+function phraseInText(text: string, tokens: string[]) {
+  if (!tokens.length) return false;
+  const haystack = words(text);
+  if (haystack.length < tokens.length) return false;
+  for (let index = 0; index <= haystack.length - tokens.length; index += 1) {
+    const matched = tokens.every((token, offset) => tokenForms(token).has(haystack[index + offset]));
+    if (matched) return true;
+  }
+  return false;
+}
+
+function allTokensInText(text: string, tokens: string[]) {
+  return tokens.length > 0 && tokens.every((token) => tokenInText(text, token));
+}
+
+function skuQueryMatch(product: Product, query: string) {
+  const queryCompact = compact(query);
+  if (queryCompact.length < 2) return false;
+  return [product.sku, ...product.oeNumbers].some((part) => compact(part).includes(queryCompact));
+}
+
+function matchRank(product: Product, query: string) {
+  const tokens = words(query);
+  if (!tokens.length) return 0;
+  if (skuQueryMatch(product, query)) return 3;
+  const fields = productFields(product);
+  if (fields.some((field) => phraseInText(field, tokens))) return 3;
+  if (tokens.length === 1 && tokenInProduct(product, tokens[0])) return 3;
+  if (fields.some((field) => allTokensInText(field, tokens))) return 2;
+  if (tokens.every((token) => tokenInProduct(product, token))) return 1;
+  return 0;
+}
+
+function splitCompound(token: string, dictionary: string[]) {
+  if (token.length < 6 || dictionary.includes(token)) return null;
+  const known = new Set(dictionary);
+  for (let index = 3; index <= token.length - 3; index += 1) {
+    const left = token.slice(0, index);
+    const right = token.slice(index);
+    if (known.has(left) && known.has(right)) return [left, right];
+  }
+  return null;
 }
 
 function tokenRelaxedInProduct(product: Product, token: string, haystack: string[]) {
@@ -133,11 +182,11 @@ function scoreProduct(product: Product, query: string): Score {
   const titleTokens = words(product.title);
   const haystack = words(productFields(product).join(" "));
   const partNumbers = [product.sku, ...product.oeNumbers].map(compact);
-  const skuQueryMatch = queryCompact.length >= 2 && partNumbers.some((part) => part.includes(queryCompact));
+  const skuHit = queryCompact.length >= 2 && partNumbers.some((part) => part.includes(queryCompact));
   let exact = 0;
   let relaxed = 0;
 
-  if (skuQueryMatch) {
+  if (skuHit) {
     exact += queryCompact.length >= 4 ? 140 : 80;
   }
 
@@ -164,11 +213,14 @@ function scoreProduct(product: Product, query: string): Score {
     }
   }
 
-  const allExact = skuQueryMatch || (queryTokens.length > 0 && queryTokens.every((token) => tokenInProduct(product, token)));
+  const rank = matchRank(product, query);
+  const allExact = skuHit || (queryTokens.length > 0 && queryTokens.every((token) => tokenInProduct(product, token)));
   const allRelaxed = allExact || (queryTokens.length > 0 && queryTokens.every((token) => tokenRelaxedInProduct(product, token, haystack)));
-  if (!allExact) exact = 0;
+  if (!allExact || rank <= 0) exact = 0;
+  else exact = rank * 1000 + exact;
   relaxed += exact;
   if (!allRelaxed) relaxed = 0;
+  else if (rank > 0) relaxed = rank * 1000 + relaxed;
   return { exact, relaxed };
 }
 
@@ -208,8 +260,23 @@ function facetValues(products: Product[], pick: (product: Product) => string, se
 export async function searchCatalogue(query: string, filters: Filters, branch: string, sort: string) {
   const trimmed = query.trim();
   const browsing = !trimmed;
-  const scored = (await listProducts()).map((product) => ({ product, score: browsing ? { exact: 1, relaxed: 1 } : scoreProduct(product, trimmed) }));
-  const anyExact = scored.some((item) => item.score.exact > 0);
+  const products = await listProducts();
+  let matchQuery = trimmed;
+  let scored = products.map((product) => ({ product, score: browsing ? { exact: 1, relaxed: 1 } : scoreProduct(product, matchQuery) }));
+  let anyExact = scored.some((item) => item.score.exact > 0);
+  if (!browsing && !anyExact) {
+    const tokens = words(trimmed);
+    if (tokens.length === 1) {
+      const wordsList = dictionary ?? (await catalogueTokens());
+      dictionary = wordsList;
+      const parts = splitCompound(tokens[0], wordsList);
+      if (parts) {
+        matchQuery = parts.join(" ");
+        scored = products.map((product) => ({ product, score: scoreProduct(product, matchQuery) }));
+        anyExact = scored.some((item) => item.score.exact > 0);
+      }
+    }
+  }
   const relaxed = !browsing && !anyExact && scored.some((item) => item.score.relaxed > 0);
   const hits: SearchHit[] = scored
     .filter((item) => (anyExact || browsing ? item.score.exact : item.score.relaxed) > 0)

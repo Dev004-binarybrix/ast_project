@@ -19,10 +19,11 @@ import {
   readyUsers,
   resetUserPassword,
   setUserEnabled,
+  setUserPerPage,
   touchSignIn,
 } from "./users";
 
-export type ActionState = { error?: string; ok?: boolean } | null;
+export type ActionState = { error?: string; ok?: boolean; message?: string; enabled?: boolean } | null;
 
 export type ImportActionState = {
   error?: string;
@@ -41,6 +42,21 @@ const sessionCookie = {
   secure: process.env.NODE_ENV === "production",
   maxAge: 60 * 60 * 24 * 7,
 };
+
+async function requireSignedIn() {
+  const jar = await cookies();
+  await readyUsers();
+  const session = openSession(jar.get("ast_session")?.value);
+  const user = session ? await getUserById(session.uid) : null;
+  if (!user || !user.enabled) redirect("/login");
+  return user;
+}
+
+export async function savePerPageAction(perPage: number) {
+  const user = await requireSignedIn();
+  await setUserPerPage(user.id, perPage);
+  revalidatePath("/results");
+}
 
 async function requireAdmin() {
   const jar = await cookies();
@@ -105,13 +121,24 @@ export async function createUserAction(_prev: ActionState, formData: FormData): 
   return { ok: true };
 }
 
-export async function setEnabledAction(formData: FormData) {
+export async function setEnabledAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const admin = await requireAdmin();
   const id = String(formData.get("id") ?? "");
   const enabled = formData.get("enabled") === "true";
-  if (id === admin.id && !enabled) return;
-  await setUserEnabled(id, enabled);
-  revalidatePath("/admin/users");
+  if (id === admin.id && !enabled) return { error: "You cannot disable your own account." };
+  try {
+    const user = await getUserById(id);
+    if (!user) return { error: "User not found." };
+    await setUserEnabled(id, enabled);
+    revalidatePath("/admin/users");
+    return {
+      ok: true,
+      enabled,
+      message: enabled ? `${user.name} can sign in again.` : `${user.name} can no longer sign in.`,
+    };
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Could not update the user." };
+  }
 }
 
 export async function deleteUserAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

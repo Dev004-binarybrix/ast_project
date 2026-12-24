@@ -21,14 +21,18 @@ function many(value: string | string[] | undefined) {
   return (Array.isArray(value) ? value : [value]).map((item) => item.trim()).filter(Boolean);
 }
 
-export function parseSearchState(raw: Record<string, string | string[] | undefined>): SearchState {
+export function parseSearchState(
+  raw: Record<string, string | string[] | undefined>,
+  defaultPerPage = PAGE_SIZE,
+): SearchState {
   const view = raw.view === "list" ? "list" : "grid";
   const sort = ["relevance", "name", "sku", "stock"].includes(String(raw.sort)) ? String(raw.sort) : "relevance";
   const page = Math.max(1, Number.parseInt(String(raw.page ?? "1"), 10) || 1);
-  const requestedPerPage = Number.parseInt(String(raw.perPage ?? PAGE_SIZE), 10);
+  const fallback = PAGE_SIZE_OPTIONS.includes(defaultPerPage as (typeof PAGE_SIZE_OPTIONS)[number]) ? defaultPerPage : PAGE_SIZE;
+  const requestedPerPage = Number.parseInt(String(raw.perPage ?? fallback), 10);
   const perPage = PAGE_SIZE_OPTIONS.includes(requestedPerPage as (typeof PAGE_SIZE_OPTIONS)[number])
     ? requestedPerPage
-    : PAGE_SIZE;
+    : fallback;
   return {
     q: typeof raw.q === "string" ? raw.q : "",
     brand: many(raw.brand),

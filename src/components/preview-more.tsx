@@ -3,18 +3,21 @@
 import Link from "next/link";
 import { useState } from "react";
 
-const PREVIEW = 10;
+const CATEGORY_PREVIEW = 5;
+const RECENT_PREVIEW = 10;
 
 function MoreToggle({
   total,
+  preview,
   expanded,
   onToggle,
 }: {
   total: number;
+  preview: number;
   expanded: boolean;
   onToggle: () => void;
 }) {
-  if (total <= PREVIEW) return null;
+  if (total <= preview) return null;
   return (
     <button type="button" onClick={onToggle} className="mt-2 text-xs font-medium text-[#0f6cbd] hover:underline">
       {expanded ? "Hide More" : "View more"}
@@ -31,7 +34,7 @@ export function CategoryChildrenList({
 }) {
   const [expanded, setExpanded] = useState(false);
   if (items.length === 0) return null;
-  const shown = expanded ? items : items.slice(0, PREVIEW);
+  const shown = expanded ? items : items.slice(0, CATEGORY_PREVIEW);
   return (
     <div className="mt-3 border-l border-[#ececec] pl-3">
       <ul className="space-y-1" aria-label={`${category} sub-categories`}>
@@ -47,14 +50,14 @@ export function CategoryChildrenList({
           </li>
         ))}
       </ul>
-      <MoreToggle total={items.length} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
+      <MoreToggle total={items.length} preview={CATEGORY_PREVIEW} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
     </div>
   );
 }
 
 export function RecentSearchList({ items }: { items: Array<{ query: string; href: string }> }) {
   const [expanded, setExpanded] = useState(false);
-  const shown = expanded ? items : items.slice(0, PREVIEW);
+  const shown = expanded ? items : items.slice(0, RECENT_PREVIEW);
   return (
     <div>
       <ul className="mt-3 flex flex-wrap gap-2">
@@ -66,7 +69,7 @@ export function RecentSearchList({ items }: { items: Array<{ query: string; href
           </li>
         ))}
       </ul>
-      <MoreToggle total={items.length} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
+      <MoreToggle total={items.length} preview={RECENT_PREVIEW} expanded={expanded} onToggle={() => setExpanded((value) => !value)} />
     </div>
   );
 }

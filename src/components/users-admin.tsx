@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { createUserAction, deleteUserAction, resetPasswordAction, setEnabledAction, type ActionState } from "@/lib/actions";
 import { formatSignIn, initials } from "@/lib/format";
 import { ACCOUNT_BRANCHES, type PublicUser } from "@/lib/types";
@@ -12,6 +12,7 @@ export function UsersAdmin({ users, currentId }: { users: PublicUser[]; currentI
   const [creating, setCreating] = useState(false);
   const [resetId, setResetId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ message: string; enabled: boolean } | null>(null);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -105,13 +106,7 @@ export function UsersAdmin({ users, currentId }: { users: PublicUser[]; currentI
                     {user.id === currentId ? (
                       <span className="text-[#8a8a8a]">You</span>
                     ) : (
-                      <form action={setEnabledAction}>
-                        <input type="hidden" name="id" value={user.id} />
-                        <input type="hidden" name="enabled" value={user.enabled ? "false" : "true"} />
-                        <button type="submit" className="font-medium text-[#0f6cbd] hover:underline">
-                          {user.enabled ? "Disable" : "Enable"}
-                        </button>
-                      </form>
+                      <EnableToggle user={user} onDone={setNotice} />
                     )}
                     <button type="button" className="font-medium text-[#0f6cbd] hover:underline" onClick={() => setResetId(user.id)}>
                       Reset
@@ -137,7 +132,27 @@ export function UsersAdmin({ users, currentId }: { users: PublicUser[]; currentI
       {creating ? <CreateDialog onClose={() => setCreating(false)} /> : null}
       {resetUser ? <ResetDialog user={resetUser} onClose={() => setResetId(null)} /> : null}
       {deleteUser ? <DeleteDialog user={deleteUser} onClose={() => setDeleteId(null)} /> : null}
+      {notice ? <SuccessNotice notice={notice} onClose={() => setNotice(null)} /> : null}
     </section>
+  );
+}
+
+function EnableToggle({ user, onDone }: { user: PublicUser; onDone: (notice: { message: string; enabled: boolean }) => void }) {
+  const [state, action, pending] = useActionState(setEnabledAction, null);
+  useEffect(() => {
+    if (state?.ok && state.message && typeof state.enabled === "boolean") {
+      onDone({ message: state.message, enabled: state.enabled });
+    }
+  }, [state, onDone]);
+  return (
+    <form action={action}>
+      <input type="hidden" name="id" value={user.id} />
+      <input type="hidden" name="enabled" value={user.enabled ? "false" : "true"} />
+      <button type="submit" disabled={pending} className="font-medium text-[#0f6cbd] hover:underline disabled:opacity-60">
+        {pending ? (user.enabled ? "Disabling…" : "Enabling…") : user.enabled ? "Disable" : "Enable"}
+      </button>
+      {state?.error ? <span className="ml-2 text-xs text-[#c4314b]">{state.error}</span> : null}
+    </form>
   );
 }
 
@@ -233,6 +248,61 @@ function DeleteDialog({ user, onClose }: { user: PublicUser; onClose: () => void
         </div>
       </form>
     </Dialog>
+  );
+}
+
+function SuccessNotice({ notice, onClose }: { notice: { message: string; enabled: boolean }; onClose: () => void }) {
+  const enabled = notice.enabled;
+  const [leaving, setLeaving] = useState(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    let hideTimer = 0;
+    let leaveTimer = 0;
+    let closed = false;
+    const dismiss = () => {
+      if (closed) return;
+      closed = true;
+      setLeaving(true);
+      window.clearTimeout(hideTimer);
+      leaveTimer = window.setTimeout(() => closeRef.current(), 180);
+    };
+    hideTimer = window.setTimeout(dismiss, 3200);
+    document.addEventListener("pointerdown", dismiss);
+    return () => {
+      window.clearTimeout(hideTimer);
+      window.clearTimeout(leaveTimer);
+      document.removeEventListener("pointerdown", dismiss);
+    };
+  }, [notice.message, notice.enabled]);
+
+  return (
+    <div className="pointer-events-none fixed right-5 top-[4.75rem] z-50 flex justify-end">
+      <div
+        role="status"
+        aria-live="polite"
+        className={`success-notice pointer-events-auto flex w-[min(100vw-2.5rem,380px)] items-start gap-3 overflow-hidden rounded-[12px] border border-[#e6e6e6] bg-white px-4 py-3.5 shadow-[0_16px_40px_rgba(0,0,0,0.16)] ${leaving ? "success-notice-out" : ""}`}
+      >
+        <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full ${enabled ? "bg-[#e8f5e9] text-[#0e700e]" : "bg-[#f3f3f3] text-[#616161]"}`}>
+          {enabled ? (
+            <svg width="18" height="18" viewBox="0 0 22 22" aria-hidden="true">
+              <path d="M5.2 11.4l3.6 3.6 8-8.2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          ) : (
+            <svg width="18" height="18" viewBox="0 0 22 22" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M7.2 11h7.6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          )}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-[#242424]">{enabled ? "User enabled" : "User disabled"}</p>
+          <p className="mt-0.5 text-sm leading-5 text-[#616161]">{notice.message}</p>
+        </div>
+        <span className={`success-notice-bar absolute inset-x-0 bottom-0 h-0.5 ${enabled ? "bg-[#0e700e]" : "bg-[#8a8a8a]"}`} />
+      </div>
+    </div>
   );
 }
 
